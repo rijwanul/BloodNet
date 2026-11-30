@@ -328,8 +328,12 @@ function renderBulkResetPasswordModal(ids, onDone) {
     try {
       const res = await API.post("/api/admin/users/bulk", { ids, action: "reset_password", newPassword: pwField.value.trim() || undefined });
       closeModal();
+      // People who turned SMS off do not get the new password by SMS.
+      const smsOffNote = res.smsOffCount > 0 ? ` সতর্কতা: ${res.smsOffCount} জন ইউজার এসএমএস বন্ধ রেখেছেন, তাঁরা নতুন পাসওয়ার্ড এসএমএসে পাবেন না। অন্যভাবে জানিয়ে দিন।` : "";
       if (res.generatedPassword) {
-        infoModal(`নতুন পাসওয়ার্ড স্বয়ংক্রিয়ভাবে তৈরি হয়েছে:`, { title: "পাসওয়ার্ড রিসেট হয়েছে", copyValue: res.generatedPassword });
+        infoModal(`নতুন পাসওয়ার্ড স্বয়ংক্রিয়ভাবে তৈরি হয়েছে:${smsOffNote}`, { title: "পাসওয়ার্ড রিসেট হয়েছে", copyValue: res.generatedPassword });
+      } else if (smsOffNote) {
+        infoModal(`পাসওয়ার্ড রিসেট হয়েছে।${smsOffNote}`, { title: "পাসওয়ার্ড রিসেট হয়েছে" });
       } else {
         toast("পাসওয়ার্ড রিসেট হয়েছে");
       }
@@ -914,9 +918,17 @@ ViewsAdmin.smsSettings = async function (view) {
   remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "এরপর কত দিন পর পর আবার"), remRepeat]));
   const remMax = h("input", { type: "number", min: "0" }); remMax.value = s.eligibility_reminder_max || "3";
   remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "সর্বোচ্চ কতবার রিমাইন্ডার"), remMax, h("div", { class: "field-hint" }, "একটানা OFF থাকার সময়ে এতবার যাওয়ার পর আর যাবে না। ডোনার ON করলে বা নতুন করে OFF করলে গোনা আবার ০ থেকে শুরু হয়। ০ দিলে রিমাইন্ডার বন্ধ।")]));
-  const remBatch = h("input", { type: "number", min: "1", max: "30" }); remBatch.value = s.sms_batch_per_run || "8";
-  remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি ৫ মিনিটে সর্বোচ্চ কতজনকে এই ধরনের এসএমএস"), remBatch, h("div", { class: "field-hint" }, "Cloudflare ফ্রি প্ল্যানের সীমার জন্য ছোট রাখা ভালো (ডিফল্ট ৮)। বেশি জমে গেলে পরের রানগুলোতে ধীরে ধীরে চলে যাবে।")]));
+  const remBatch = h("input", { type: "number", min: "1", max: "30" }); remBatch.value = s.sms_batch_per_run || "4";
+  remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি ৫ মিনিটে সর্বোচ্চ কতজনকে এই ধরনের এসএমএস"), remBatch, h("div", { class: "field-hint" }, "Cloudflare ফ্রি প্ল্যানের সীমার জন্য ছোট রাখা ভালো (ডিফল্ট ৪)। বেশি জমে গেলে পরের রানগুলোতে ধীরে ধীরে চলে যাবে।")]));
   content.appendChild(remCard);
+
+  // ---- stop-SMS notice ----
+  const stopCard = h("div", { class: "card stack" });
+  stopCard.appendChild(h("h3", {}, "এসএমএস বন্ধের নোটিশ"));
+  stopCard.appendChild(h("p", { class: "small muted" }, "প্রতিটি ইউজার কতগুলো এসএমএস পেয়েছেন তা গোনা হয় (OTP বাদে)। এই সংখ্যায় পৌঁছালে তাঁকে একটি আলাদা এসএমএসে সকল এসএমএস বন্ধ করার লিংক পাঠানো হয়। এরপর আবার একই সংখ্যক এসএমএস গেলে (যেমন ২০, ৪০, ৬০) আবার যায়। নোটিশটি নিজে গোনায় ধরা হয় না। ০ দিলে নোটিশ বন্ধ।"));
+  const stopThreshold = h("input", { type: "number", min: "0" }); stopThreshold.value = s.sms_stop_notice_threshold || "20";
+  stopCard.appendChild(h("div", { class: "field" }, [h("label", {}, "কতগুলো এসএমএসের পর নোটিশ যাবে"), stopThreshold]));
+  content.appendChild(stopCard);
 
   // ---- per-type on/off toggles ----
   const toggleCard = h("div", { class: "card stack" });
@@ -930,6 +942,7 @@ ViewsAdmin.smsSettings = async function (view) {
     ["sms_enabled_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার"],
     ["sms_enabled_eligibility_reopened", "ON করার রিমাইন্ডার (স্থগিত শেষ হয়ে ON হলে, অথবা OFF ডোনারকে)"],
     ["sms_enabled_eligibility_unknown_date", "রক্তদানের তারিখ জানা নেই এমন OFF ডোনারকে রিমাইন্ডার (ডিফল্ট বন্ধ)"],
+    ["sms_enabled_stop_notice", "সকল এসএমএস বন্ধ করার লিংক সহ নোটিশ (নির্দিষ্ট সংখ্যক এসএমএসের পর)"],
   ];
   const toggleChecks = {};
   TOGGLE_TYPES.forEach(([key, label]) => {
@@ -973,6 +986,7 @@ ViewsAdmin.smsSettings = async function (view) {
     ["sms_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার"],
     ["sms_eligibility_reopened", "ON করার রিমাইন্ডার (স্থগিত শেষ হয়ে ON হলে, এবং শেষ তারিখ জানা OFF ডোনারদের রিমাইন্ডার)"],
     ["sms_eligibility_unknown_date", "রক্তদানের তারিখ জানা নেই এমন OFF ডোনারদের রিমাইন্ডার"],
+    ["sms_stop_notice", "সকল এসএমএস বন্ধ করার নোটিশ (লিংক সহ)"],
   ];
   const varsHint = "ভ্যারিয়েবল (সব মেসেজে ব্যবহার করা যায়): " + SMS_VARIABLES.map(([name]) => "{" + name + "}").join(", ");
   const fields = {};
@@ -993,6 +1007,7 @@ ViewsAdmin.smsSettings = async function (view) {
       sms_over_limit_otp_message: overLimitMsgField.value,
       eligibility_reopen_delay_days: remDelay.value, eligibility_reopen_repeat_days: remRepeat.value,
       eligibility_reminder_max: remMax.value, sms_batch_per_run: remBatch.value,
+      sms_stop_notice_threshold: stopThreshold.value,
     };
     Object.entries(fields).forEach(([k, f]) => (payload[k] = f.value));
     Object.entries(toggleChecks).forEach(([k, cb]) => (payload[k] = cb.checked));

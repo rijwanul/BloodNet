@@ -2,35 +2,34 @@ import { getSettings, setSettings, settingInt } from "./settings.js";
 import { sendNotificationSms, renderSmsTemplate } from "./sms.js";
 import { logActivity } from "./activity.js";
 import { nowIso } from "./util.js";
+import { addNotification } from "./notifications.js";
 
 // Finds donors who said "can_donate" on a call (pending_donation_prompt=1),
 // where 48h have passed since that prompt and no reminder has been sent
 // yet for it, and sends the configurable reminder SMS. Runs on whatever
 // cron schedule is set in wrangler.toml (e.g. hourly).
-export async function runDonationReminderSweep(env) {
+export async function runDonationReminderSweep(env, limit) {
   const settings = await getSettings(env.DB);
-  if (settings.sms_enabled_donation_reminder === "0") return;
+  if (settings.sms_enabled_donation_reminder === "0") return 0;
 
   const { results } = await env.DB
     .prepare(
       `SELECT id, mobile FROM users
        WHERE deleted = 0 AND pending_donation_prompt = 1 AND donation_reminder_sent = 0
          AND pending_donation_prompt_at IS NOT NULL
-         AND pending_donation_prompt_at <= datetime('now', '-48 hours')`
+         AND pending_donation_prompt_at <= datetime('now', '-48 hours')
+       ORDER BY id LIMIT ?`
     )
+    .bind(limit || batchLimit(settings))
     .all();
 
   for (const donor of results) {
     const msg = await renderSmsTemplate(env.DB, settings, "sms_donation_reminder", donor.mobile);
     const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "donation_reminder");
     await env.DB.prepare("UPDATE users SET donation_reminder_sent = 1 WHERE id = ?").bind(donor.id).run();
-    if (result.sent) {
-      await logActivity(env.DB, {
-        category: "system",
-        actionText: `৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার এসএমএস পাঠানো হয়েছে: ${donor.mobile}`,
-      });
-    }
+    void result; // sendNotificationSms already logs every send
   }
+  return results.length;
 }
 
 // If auto-purge is enabled, deletes activity_log rows older than the
@@ -86,11 +85,18 @@ async function archiveAndClearSmsRecords(db) {
 //
 // Cloudflare's Free plan allows only ~50 subrequests (D1 queries, fetches)
 // per invocation, so everything below works on a small batch per run (the
-// admin setting sms_batch_per_run, default 8) and leaves the rest for the
+// admin setting sms_batch_per_run, default 4) and leaves the rest for the
 // next run. With a 5-minute cron that still clears a backlog quickly.
 // ---------------------------------------------------------------------
 
-export const DEFAULT_BATCH_PER_RUN = 8;
+export const DEFAULT_BATCH_PER_RUN = 4;
+
+// SQL fragment: this donor has not switched off all SMS, nor this SMS type
+// (see lib/msgprefs.js). Keeps opted-out donors out of the per-run batch
+// instead of letting them use up its slots every run.
+function notOptedOut(prefKey) {
+  return `COALESCE(json_extract(message_prefs, '$.sms_all_off'), 0) = 0 AND COALESCE(json_extract(message_prefs, '$.sms.${prefKey}'), 1) != 0`;
+}
 
 function batchLimit(settings) {
   const n = settingInt(settings, "sms_batch_per_run", DEFAULT_BATCH_PER_RUN);
@@ -118,16 +124,12 @@ export async function sendPendingWakeSms(env, limit = 3) {
   for (const donor of results) {
     // Only a donor who is still ON should hear "you are ON again".
     if (!donor.is_donor || donor.deleted || donor.eligibility_status !== "on") continue;
+    // In-app history entry (More page), whatever happens with the SMS.
+    await addNotification(env.DB, donor.id, "wake", "আপনার সাময়িক বিরতি শেষ হয়েছে। আপনি এখন ON আছেন।");
     if (settings.sms_enabled_eligibility_reopened === "0") continue;
     const msg = await renderSmsTemplate(env.DB, settings, "sms_eligibility_reopened", donor.mobile);
     const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_reopened");
-    if (result.sent) {
-      sent++;
-      await logActivity(env.DB, {
-        category: "system",
-        actionText: `স্থগিত-শেষে এলিজিবিলিটি চালু হওয়ার নোটিফিকেশন এসএমএস পাঠানো হয়েছে: ${donor.mobile}`,
-      });
-    }
+    if (result.sent) sent++;
   }
   return results.length;
 }
@@ -216,7 +218,6 @@ export async function runEligibilityReopenSweep(env, limit) {
         .prepare("UPDATE users SET eligibility_reopen_note_sent_at = datetime('now'), eligibility_reminder_count = eligibility_reminder_count + ? WHERE id = ?")
         .bind(result.sent ? 1 : 0, donor.id)
         .run();
-      if (result.sent) await logActivity(env.DB, { category: "system", actionText: `${logText}: ${donor.mobile}` });
     }
   }
 
@@ -226,6 +227,7 @@ export async function runEligibilityReopenSweep(env, limit) {
         `SELECT id, mobile FROM users
          WHERE deleted = 0 AND is_donor = 1 AND eligibility_status = 'off'
            AND eligibility_reminder_count < ?
+           AND ${notOptedOut("eligibility_reopened")}
            AND last_donation_date IS NOT NULL
            AND date(last_donation_date, '+' || ? || ' months') <= date('now')
            AND datetime(COALESCE(eligibility_off_since, ?), '+' || ? || ' days') <= datetime('now')
@@ -243,6 +245,7 @@ export async function runEligibilityReopenSweep(env, limit) {
         `SELECT id, mobile FROM users
          WHERE deleted = 0 AND is_donor = 1 AND eligibility_status = 'off'
            AND eligibility_reminder_count < ?
+           AND ${notOptedOut("eligibility_unknown_date")}
            AND last_donation_date IS NULL
            AND datetime(MAX(COALESCE(eligibility_off_since, ?), ?), '+' || ? || ' days') <= datetime('now')
            AND (eligibility_reopen_note_sent_at IS NULL OR datetime(eligibility_reopen_note_sent_at, '+' || ? || ' days') <= datetime('now'))
@@ -260,7 +263,7 @@ export async function runEligibilityReopenSweep(env, limit) {
 export async function runEligibilitySweeps(env) {
   const settings = await getSettings(env.DB);
   const budget = batchLimit(settings);
-  const woke = await runEligibilitySnoozeWakeSweep(env, budget);
-  const left = budget - woke;
+  let left = budget - (await runEligibilitySnoozeWakeSweep(env, budget));
+  if (left > 0) left -= await runDonationReminderSweep(env, left);
   if (left > 0) await runEligibilityReopenSweep(env, left);
 }

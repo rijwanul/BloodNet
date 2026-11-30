@@ -4,6 +4,7 @@ import { getCurrentUser, publicUserFields } from "../lib/authctx.js";
 import { getLock, setLock, clearLock, findLockForDonor, checkAndBumpRateLimit } from "../lib/kvstore.js";
 import { logActivity } from "../lib/activity.js";
 import { sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
+import { addNotification, addCallAlert } from "../lib/notifications.js";
 import { wakeExpiredSnoozes, sendPendingWakeSms } from "../lib/scheduled.js";
 import { statusLabel, CANNOT_REASON_LABELS_BN as CANNOT_REASON_LABELS } from "../lib/callLabels.js";
 
@@ -568,6 +569,7 @@ async function applyCallStatus(env, requester, donorId, callRowId, isCorrection,
     // another requester has since taken on the same donor.
     env.DB.prepare("UPDATE users SET locked_by_requester_id = NULL, lock_expires_at = NULL WHERE id = ? AND locked_by_requester_id = ?").bind(donor.id, requester.id).run(),
     lock ? clearLock(env.KV, requester.id, lock.bloodGroup) : Promise.resolve(),
+    ["no_answer", "not_picked_up", "cannot_donate", "can_donate"].includes(status) ? addNotification(env.DB, donor.id, "call_outcome", noteForDonor) : Promise.resolve(),
     logActivity(env.DB, {
       actorUser: requester,
       category: "call",
@@ -618,6 +620,7 @@ export async function handleSeekDonorNumber(request, env) {
       .run();
     await env.DB.prepare("UPDATE users SET total_calls_made = total_calls_made + 1 WHERE id = ?").bind(requester.id).run();
     await env.DB.prepare("UPDATE users SET total_calls_received = total_calls_received + 1 WHERE id = ?").bind(donorId).run();
+    await addCallAlert(env.DB, await getSettings(env.DB), requester, donorId);
   }
 
   return ok({ mobile: donor.mobile });

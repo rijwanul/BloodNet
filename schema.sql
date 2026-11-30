@@ -59,6 +59,9 @@ CREATE TABLE IF NOT EXISTS users (
   sms_system_limit_override INTEGER DEFAULT NULL,              -- admin per-user override of the site-wide daily limit; NULL = use site default
   sms_highest_daily_count  INTEGER NOT NULL DEFAULT 0,         -- this number's highest-ever single-day SMS total since the last monthly/manual reset
   sms_highest_daily_date   TEXT DEFAULT NULL,                  -- which date achieved sms_highest_daily_count
+  message_prefs          TEXT DEFAULT NULL,                   -- JSON: {"sms_all_off":true,"sms":{"<type>":false}}; missing = on. OTP is never optional.
+  sms_notification_count INTEGER NOT NULL DEFAULT 0,          -- SMS sent to this number so far (everything except OTP and the stop notice)
+  sms_notice_last_total  INTEGER NOT NULL DEFAULT 0,          -- sms_notification_count at the time the last "stop SMS" notice went out
   eligibility_reminder_count INTEGER NOT NULL DEFAULT 0,      -- reminders sent in the current OFF period; reset when the donor turns ON or deliberately turns OFF
   wake_sms_pending       INTEGER NOT NULL DEFAULT 0,          -- 1 = a pause ended by itself and the "ON again" SMS is still to be sent (claimed atomically before sending)
   date_chip_dismissed_at TEXT DEFAULT NULL,                   -- when the home-page "last donation date" chip was dismissed (hidden for 30 days)
@@ -83,6 +86,20 @@ CREATE TABLE IF NOT EXISTS donations (
   created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_donations_user ON donations(user_id, donation_date DESC);
+
+-- ============================================================
+-- NOTIFICATIONS (in-app history shown on the More page; newest 10 per user)
+-- kind: call_outcome | call_alert | wake
+-- ============================================================
+CREATE TABLE IF NOT EXISTS notifications (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL,
+  text          TEXT NOT NULL,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  dismissed_at  TEXT DEFAULT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, id DESC);
 
 -- ============================================================
 -- CALLS (requester -> donor contact attempts)
@@ -263,10 +280,13 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('eligibility_reopen_delay_days', '15'),
   ('eligibility_reopen_repeat_days', '15'),
   ('eligibility_reminder_max', '3'),
-  ('sms_batch_per_run', '8'),
+  ('sms_batch_per_run', '4'),
   ('sms_eligibility_unknown_date', '({siteTitle}) আপনার সর্বশেষ রক্তদানের তারিখ জানা নেই। আপডেট করে নিন, রক্তদানের জন্য প্রস্তুত থাকলে ON করুন।'),
   ('sms_enabled_eligibility_unknown_date', '0'),
   ('eligibility_unknown_date_since', ''),
+  ('sms_stop_notice_threshold', '20'),
+  ('sms_stop_notice', '(BN) সকল এসএমএস বন্ধ করতে ভিজিট- blood.iiuc.net/stop-sms'),
+  ('sms_enabled_stop_notice', '1'),
   ('whatsapp_seek_message', 'আসসালামুআলাইকুম। আশা করি ভালো আছেন। {bloodGroup} রক্তদাতা খুঁজছিলাম। আপনি কি এভেইলেবল আছেন?'),
   ('sms_daily_limit_user_initiated', '3'),
   ('sms_daily_limit_system', '3'),
