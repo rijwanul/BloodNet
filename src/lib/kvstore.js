@@ -70,7 +70,16 @@ export async function findLockForDonor(kv, requesterId, donorId, bloodGroups) {
 
 // --- Rolling call-rate limit per requester (e.g. 20 calls / 15 min) ---
 export async function checkAndBumpRateLimit(kv, requesterId, limitCount, windowMinutes) {
-  const key = `ratelimit:${requesterId}`;
+  return bumpWindowCounter(kv, `ratelimit:${requesterId}`, limitCount, windowMinutes);
+}
+
+// Generic fixed-window counter on an arbitrary KV key: the window starts at
+// the first hit and resets once windowMinutes have passed. Returns
+// { allowed: true, remaining } and counts the hit, or
+// { allowed: false, retryAfterSeconds } without counting it. The seek list
+// view uses separate keys (page views, reveals, daily reveals) so its limits
+// never share a counter with the one-by-one flow's `ratelimit:` key above.
+export async function bumpWindowCounter(kv, key, limitCount, windowMinutes) {
   const raw = await kv.get(key);
   const now = Date.now();
   let state = raw ? JSON.parse(raw) : { count: 0, windowStart: now };

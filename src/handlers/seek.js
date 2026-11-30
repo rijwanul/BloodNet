@@ -6,7 +6,7 @@ import { logActivity } from "../lib/activity.js";
 import { sendNotificationSms, fillTemplate } from "../lib/sms.js";
 import { statusLabel, CANNOT_REASON_LABELS_BN as CANNOT_REASON_LABELS } from "../lib/callLabels.js";
 
-async function wakeSnoozedDonors(db) {
+export async function wakeSnoozedDonors(db) {
   await db
     .prepare(
       "UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL WHERE is_donor = 1 AND eligibility_status = 'snoozed' AND eligibility_snooze_until IS NOT NULL AND eligibility_snooze_until <= datetime('now')"
@@ -14,7 +14,7 @@ async function wakeSnoozedDonors(db) {
     .run();
 }
 
-async function releaseExpiredLocks(db) {
+export async function releaseExpiredLocks(db) {
   await db
     .prepare("UPDATE users SET locked_by_requester_id = NULL, lock_expires_at = NULL WHERE lock_expires_at IS NOT NULL AND lock_expires_at <= datetime('now')")
     .run();
@@ -23,7 +23,7 @@ async function releaseExpiredLocks(db) {
 // Rows older than the rolling call-limit window are pruned lazily so a
 // fresh seeking session (after the requester's rate-limit window resets)
 // naturally starts without old exclusions lingering forever.
-async function pruneOldExclusions(db, requesterId, windowMinutes) {
+export async function pruneOldExclusions(db, requesterId, windowMinutes) {
   await db
     .prepare(`DELETE FROM seek_exclusions WHERE requester_id = ? AND created_at <= datetime('now', '-${Math.max(1, windowMinutes)} minutes')`)
     .bind(requesterId)
@@ -57,7 +57,7 @@ export async function handleSeekCount(request, env) {
   return ok({ count: row.c, externalSources });
 }
 
-function donorPublicShape(d, settings) {
+export function donorPublicShape(d, settings) {
   const vis = safeJson(d.visibility_json) || {};
   // Inside the active /seek flow the requester is by definition a logged-in
   // patient actively being matched to this donor, so every visibility tier
@@ -247,7 +247,7 @@ async function writeQueue(kv, requesterId, bloodGroup, ids, ttlMinutes) {
 }
 
 // Same eligibility rules /lock uses to pick a donor.
-const ELIGIBLE_SQL = `is_donor = 1 AND blood_group = ? AND eligibility_status = 'on' AND deleted = 0
+export const ELIGIBLE_SQL = `is_donor = 1 AND blood_group = ? AND eligibility_status = 'on' AND deleted = 0
   AND id != ?
   AND (locked_by_requester_id IS NULL OR lock_expires_at <= datetime('now'))
   AND id NOT IN (SELECT donor_id FROM seek_exclusions WHERE requester_id = ? AND blood_group = ?)`;
@@ -266,7 +266,7 @@ function donorPreviewShape(d, settings) {
   };
 }
 
-const DONOR_WITH_COUNT_SQL = "SELECT u.*, (SELECT COUNT(*) FROM donations WHERE user_id = u.id) as explicit_donation_count FROM users u";
+export const DONOR_WITH_COUNT_SQL = "SELECT u.*, (SELECT COUNT(*) FROM donations WHERE user_id = u.id) as explicit_donation_count FROM users u";
 
 export async function handleSeekPrefetch(request, env, ctx) {
   const requester = await getCurrentUser(request, env);
@@ -433,9 +433,17 @@ export async function handleSeekCallStatus(request, env) {
   const cannotReason = typeof body.cannotReason === "string" ? body.cannotReason.trim().slice(0, 100) : body.cannotReason;
 
   if (callId) {
-    const row = await env.DB.prepare("SELECT id, donor_id, status FROM calls WHERE id = ? AND requester_id = ?").bind(callId, requester.id).first();
+    const row = await env.DB.prepare("SELECT id, donor_id, blood_group, status FROM calls WHERE id = ? AND requester_id = ?").bind(callId, requester.id).first();
     if (!row) return err("এন্ট্রি পাওয়া যায়নি অথবা আপনার নয়", 404);
-    return applyCallStatus(env, requester, row.donor_id, row.id, row.status !== "pending", status, cannotReason, null, false);
+    // A status given by callId (the seek list view, or a late update from the
+    // /calls history page) can still land while this requester's KV lock for
+    // that donor is alive. It must be released here too, otherwise the KV lock
+    // lingers until it expires on its own and wrongly blocks the requester's
+    // next call with "already holding a donor". An expired or different lock
+    // is left alone (heldLock stays null).
+    const kvLock = await getLock(env.KV, requester.id, row.blood_group);
+    const heldLock = kvLock && kvLock.donorId === row.donor_id ? kvLock : null;
+    return applyCallStatus(env, requester, row.donor_id, row.id, row.status !== "pending", status, cannotReason, heldLock, false);
   }
 
   const donor = await env.DB.prepare("SELECT * FROM users WHERE id = ? AND deleted = 0").bind(donorId).first();
@@ -543,7 +551,10 @@ async function applyCallStatus(env, requester, donorId, callRowId, isCorrection,
       ? sendNotificationSms(env.DB, settings, donor.mobile, fillTemplate(settings.sms_eligibility_change_by_call, { status: statusLabel(status, cannotReason) }, settings), "eligibility_change_by_call")
       : Promise.resolve(),
     // Release the lock only for terminal outcomes; no_answer/not_picked_up frees it too (requester should move on).
-    env.DB.prepare("UPDATE users SET locked_by_requester_id = NULL, lock_expires_at = NULL WHERE id = ?").bind(donor.id).run(),
+    // Conditional on holding the lock: a late status update (e.g. from call
+    // history, after this requester's own lock expired) must not wipe a lock
+    // another requester has since taken on the same donor.
+    env.DB.prepare("UPDATE users SET locked_by_requester_id = NULL, lock_expires_at = NULL WHERE id = ? AND locked_by_requester_id = ?").bind(donor.id, requester.id).run(),
     lock ? clearLock(env.KV, requester.id, lock.bloodGroup) : Promise.resolve(),
     logActivity(env.DB, {
       actorUser: requester,

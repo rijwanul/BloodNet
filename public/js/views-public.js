@@ -251,6 +251,9 @@ function enTimeShort(d) {
 // immediately, as if the visitor had just tapped that button themselves.
 function renderBloodGroupStep(view, presetGroup) {
   view.innerHTML = "";
+  // The list view widens #view on desktop (see SeekList.start); every other
+  // screen uses the normal width.
+  view.classList.remove("view--wide");
   let selectedGroup = null;
   let lastCount = null;
 
@@ -266,6 +269,10 @@ function renderBloodGroupStep(view, presetGroup) {
   const countLine = h("p", { class: "muted" });
   const groupErr = h("div", { class: "field-error" });
   const continueBtn = h("button", { class: "btn btn-primary", style: "display:none" }, "এগিয়ে যান");
+  // Alternative to continueBtn: all eligible donors at once, as a list/table
+  // (views-seeklist.js), so far-away donors can be skipped at a glance. Only
+  // offered while the admin has the list view turned on.
+  const listBtn = h("button", { class: "btn btn-outline", style: "display:none" }, [icon("list", "small"), " তালিকা আকারে দেখুন"]);
   // Shown instead of continueBtn when the count comes back 0 - there's
   // nothing to search for regardless of login state, so a logged-out
   // visitor should see this immediately rather than being sent through
@@ -278,6 +285,7 @@ function renderBloodGroupStep(view, presetGroup) {
     countLine.textContent = "লোড হচ্ছে…";
     shareBtn.style.display = "flex";
     continueBtn.style.display = "none";
+    listBtn.style.display = "none";
     noDonorBox.style.display = "none";
     noDonorBox.innerHTML = "";
     try {
@@ -292,6 +300,7 @@ function renderBloodGroupStep(view, presetGroup) {
         noDonorBox.style.display = "flex";
       } else {
         continueBtn.style.display = "block";
+        if (!APP.settings || APP.settings.seekListEnabled !== false) listBtn.style.display = "flex";
       }
     } catch (e) { countLine.textContent = ""; toast(e.message); }
   }
@@ -327,6 +336,7 @@ function renderBloodGroupStep(view, presetGroup) {
   groupCard.appendChild(countLine);
   groupCard.appendChild(groupErr);
   groupCard.appendChild(continueBtn);
+  groupCard.appendChild(listBtn);
   groupCard.appendChild(noDonorBox);
   view.appendChild(groupCard);
 
@@ -337,19 +347,22 @@ function renderBloodGroupStep(view, presetGroup) {
   // node just moves it (harmless) but re-creating+appending a NEW one on
   // every click stacked up one login form per click.
   const gateBox = h("div");
-  continueBtn.onclick = () => {
+  // Both buttons share the same login gate; only what starts afterwards differs.
+  const proceed = (startFn) => {
     if (!selectedGroup) { groupErr.textContent = "রক্তের গ্রুপ নির্বাচন করুন"; return; }
     if (APP.user) {
-      startDonorSearch(view, selectedGroup);
+      startFn(view, selectedGroup);
     } else {
       gateBox.innerHTML = "";
       view.appendChild(gateBox);
       renderAccountGate(gateBox, {
         intro: "আপনার মোবাইল নাম্বার প্রদান করুন…",
-        onDone: () => startDonorSearch(view, selectedGroup),
+        onDone: () => startFn(view, selectedGroup),
       });
     }
   };
+  continueBtn.onclick = () => proceed(startDonorSearch);
+  listBtn.onclick = () => proceed((v, g) => SeekList.start(v, g));
 
   if (validPreset) selectGroup(validPreset);
 }
@@ -373,6 +386,7 @@ let SEEK_PENDING_NEXT = null;
 let SEEK_QUEUE = { bloodGroup: null, candidates: [] };
 
 async function startDonorSearch(view, bloodGroup) {
+  view.classList.remove("view--wide");
   SEEK_CALL_IDS = {};
   SEEK_PENDING_NEXT = null;
   SEEK_QUEUE = { bloodGroup: null, candidates: [] };
@@ -653,6 +667,10 @@ function renderDonorCard(box, donor, bloodGroup, alreadyCalled, opts = {}) {
 
   box.appendChild(h("p", { class: "center small muted", style: "margin-top:14px" },
     "এই ডোনারকে কল করার পর ষ্ট্যাটাস জানিয়ে আরো ডোনার থাকলে, একে একে তাদের নাম্বার দেখতে পাবেন।"));
+  if (!APP.settings || APP.settings.seekListEnabled !== false) {
+    box.appendChild(h("p", { class: "center small" },
+      h("a", { href: "#", onclick: (e) => { e.preventDefault(); SeekList.start(document.getElementById("view"), bloodGroup); } }, "তালিকা আকারে দেখুন")));
+  }
   box.appendChild(h("p", { class: "center small" },
     h("a", { href: "#", onclick: (e) => { e.preventDefault(); renderBloodGroupStep(document.getElementById("view")); } }, "আবার শুরু")));
 }
