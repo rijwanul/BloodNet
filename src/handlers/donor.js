@@ -4,6 +4,7 @@ import { getCurrentUser } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
 import { checkOtp } from "./auth.js";
 import { sendTelegramToUser } from "../lib/telegramMessages.js";
+import { applyEligibility, recordDonation } from "../lib/eligibility.js";
 import { dateChipVisible, DATE_CHIP_HIDE_DAYS, ensureDateReminder, holdBackDateReminder } from "../lib/notifications.js";
 
 function requireDonor(user) {
@@ -57,86 +58,15 @@ export async function handleDismissEligibilityNote(request, env) {
   return ok({ dismissed: true });
 }
 
-const DHAKA_OFFSET_MINUTES = 6 * 60; // GMT+6, no DST
-
-const SNOOZE_PRESETS = {
-  // "আজকের জন্য বন্ধ" means end of today in Dhaka local time, not UTC -
-  // the Worker runtime's Date object is always UTC, so end-of-day has to
-  // be computed by shifting into Dhaka's wall-clock day first.
-  today: () => {
-    const now = new Date();
-    const dhakaNow = new Date(now.getTime() + DHAKA_OFFSET_MINUTES * 60 * 1000);
-    dhakaNow.setUTCHours(23, 59, 59, 0); // end of the Dhaka calendar day, expressed in the shifted clock
-    return new Date(dhakaNow.getTime() - DHAKA_OFFSET_MINUTES * 60 * 1000); // shift back to real UTC instant
-  },
-  "2h": () => new Date(Date.now() + 2 * 3600 * 1000),
-  "6h": () => new Date(Date.now() + 6 * 3600 * 1000),
-};
-
 export async function handleDonorEligibility(request, env) {
   const user = await getCurrentUser(request, env);
   if (!requireDonor(user)) return err("লগইন অথবা ডোনার একাউন্ট প্রয়োজন", 401);
   const body = await readJson(request);
-  const { action, snoozeType, snoozeDate } = body; // action: 'on' | 'off'
-
-  if (action === "on") {
-    await env.DB
-      .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, pending_donation_prompt = 0, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
-      .bind(nowIso(), user.id)
-      .run();
-    await logActivity(env.DB, { actorUser: user, category: "settings", actionText: "নিজের এলিজিবিলিটি চালু করেছেন" });
-    await sendTelegramToUser(env, await getSettings(env.DB), { ...user, eligibility_status: "on" }, "availability_changed");
-    return ok({ status: "on" });
-  }
-
-  if (action === "off") {
-    let snoozeUntil = null;
-    let reasonLabel = "";
-    if (snoozeType === "today_off") {
-      reasonLabel = "আজকের জন্য বন্ধ";
-      snoozeUntil = SNOOZE_PRESETS.today().toISOString().replace("T", " ").slice(0, 19);
-      await env.DB
-        .prepare("UPDATE users SET eligibility_status = 'snoozed', eligibility_snooze_until = ?, eligibility_snooze_reason = ?, updated_at = ? WHERE id = ?")
-        .bind(snoozeUntil, reasonLabel, nowIso(), user.id)
-        .run();
-    } else if (snoozeType === "2h" || snoozeType === "6h") {
-      reasonLabel = snoozeType === "2h" ? "২ঘন্টার জন্য স্থগিত" : "৬ ঘন্টার জন্য স্থগিত";
-      snoozeUntil = SNOOZE_PRESETS[snoozeType]().toISOString().replace("T", " ").slice(0, 19);
-      await env.DB
-        .prepare("UPDATE users SET eligibility_status = 'snoozed', eligibility_snooze_until = ?, eligibility_snooze_reason = ?, updated_at = ? WHERE id = ?")
-        .bind(snoozeUntil, reasonLabel, nowIso(), user.id)
-        .run();
-    } else if (snoozeType === "until_date") {
-      if (!snoozeDate) return err("তারিখ নির্বাচন করুন");
-      reasonLabel = "তারিখ পর্যন্ত স্থগিত";
-      // Stored as a UTC timestamp (matching every other snoozeUntil value
-      // and how wakeSnoozedDonors compares against SQLite's datetime('now'),
-      // which is always UTC) rather than a timezone-naive local midnight -
-      // otherwise this drifts by the server/browser's UTC offset, the same
-      // class of bug that affected the ২ ঘন্টা/৬ ঘন্টা presets.
-      snoozeUntil = new Date(`${snoozeDate}T00:00:00`).toISOString().replace("T", " ").slice(0, 19);
-      await env.DB
-        .prepare("UPDATE users SET eligibility_status = 'snoozed', eligibility_snooze_until = ?, eligibility_snooze_reason = ?, updated_at = ? WHERE id = ?")
-        .bind(snoozeUntil, reasonLabel, nowIso(), user.id)
-        .run();
-    } else {
-      // 'যতদিন আমি নিজে চালু না করি' - indefinite, no auto wake.
-      // eligibility_off_since stamps the moment of this deliberate choice
-      // (only here, not for handleDonorModeOff above, since that's
-      // is_donor=0 which the reopen-reminder sweep already excludes) - the
-      // reopen-reminder's delay-before-first-send is measured from this.
-      reasonLabel = "যতদিন না নিজে চালু করেন";
-      await env.DB
-        .prepare("UPDATE users SET eligibility_status = 'off', eligibility_snooze_until = NULL, eligibility_snooze_reason = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
-        .bind(reasonLabel, nowIso(), nowIso(), user.id)
-        .run();
-    }
-    await logActivity(env.DB, { actorUser: user, category: "settings", actionText: `নিজের এলিজিবিলিটি বন্ধ/স্থগিত করেছেন (${reasonLabel})` });
-    await sendTelegramToUser(env, await getSettings(env.DB), { ...user, eligibility_status: "off" }, "availability_changed");
-    return ok({ status: "updated" });
-  }
-
-  return err("Invalid action");
+  const r = await applyEligibility(env, user, body); // action: 'on' | 'off' (+ snoozeType, snoozeDate)
+  if (!r.ok) return err(r.error);
+  // The website confirms an ON/OFF on Telegram too (the bot itself replies directly).
+  await sendTelegramToUser(env, await getSettings(env.DB), { ...user, eligibility_status: r.status === "on" ? "on" : "off" }, "availability_changed");
+  return ok({ status: r.status === "on" ? "on" : "updated" });
 }
 
 // "না, সম্প্রতি রক্তদান করিনি" - dismisses the pending-donation prompt
@@ -185,39 +115,7 @@ export async function handleDirectDonationEntry(request, env) {
   const user = await getCurrentUser(request, env);
   if (!requireDonor(user)) return err("লগইন অথবা ডোনার একাউন্ট প্রয়োজন", 401);
   const body = await readJson(request);
-  const hospitalName = body.hospitalName || null;
-  const date = body.date || new Date().toISOString().slice(0, 10);
-  const settings = await getSettings(env.DB);
-  const waitMonths = parseInt(settings.eligibility_wait_months || "3", 10);
-
-  await env.DB
-    .prepare("INSERT INTO donations (user_id, hospital_name, donation_date, created_at) VALUES (?, ?, ?, ?)")
-    .bind(user.id, hospitalName, date, nowIso())
-    .run();
-
-  const until = new Date(date);
-  until.setMonth(until.getMonth() + (waitMonths || 3));
-  if (until.getTime() <= Date.now()) {
-    // The date is old enough that the wait is already over: the donor is
-    // available now, so switch ON directly. (Going through a pause that is
-    // already expired would flag a pointless "you are ON again" SMS, right
-    // after they updated their own date.)
-    await env.DB
-      .prepare(
-        "UPDATE users SET last_donation_date = ?, eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
-      )
-      .bind(date, nowIso(), user.id)
-      .run();
-  } else {
-    await env.DB
-      .prepare(
-        "UPDATE users SET last_donation_date = ?, eligibility_status = 'snoozed', eligibility_snooze_until = ?, eligibility_snooze_reason = 'সাম্প্রতিক রক্তদান', eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
-      )
-      .bind(date, until.toISOString().replace("T", " ").slice(0, 19), nowIso(), user.id)
-      .run();
-  }
-
-  await logActivity(env.DB, { actorUser: user, category: "donation", actionText: `রক্তদানের তথ্য যোগ করেছেন (${date})` });
+  await recordDonation(env, user, { date: body.date || new Date().toISOString().slice(0, 10), hospitalName: body.hospitalName || null });
   return ok({ recorded: true });
 }
 

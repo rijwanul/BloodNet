@@ -51,10 +51,25 @@ export function dateChipVisible(user) {
   return Date.now() - dismissed >= DATE_CHIP_HIDE_DAYS * 86400 * 1000;
 }
 
+// "2026-11-05" -> "০৫ নভেম্বর ২০২৬"
+export function bnDate(iso) {
+  const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
+  return `${toBn(String(d).padStart(2, "0"))} ${BN_MONTHS[m - 1]} ${toBn(y)}`;
+}
+
+// A UTC timestamp ("2026-11-05 14:30:00") shown in Dhaka time: "০৫ নভেম্বর ২০২৬, ০৮:৩০ PM"
+export function bnDhakaDateTime(utc) {
+  const d = new Date(String(utc).replace(" ", "T") + "Z");
+  if (!Number.isFinite(d.getTime())) return String(utc);
+  const dh = new Date(d.getTime() + 6 * 3600 * 1000);
+  const h = dh.getUTCHours();
+  const hh = String(h % 12 || 12).padStart(2, "0");
+  return `${bnDate(dh.toISOString().slice(0, 10))}, ${toBn(hh)}:${toBn(String(dh.getUTCMinutes()).padStart(2, "0"))} ${h >= 12 ? "PM" : "AM"}`;
+}
+
 export function dateReminderText(lastDonationDate) {
   if (!lastDonationDate) return "সর্বশেষ রক্তদানের তারিখ আপডেট করতে ক্লিক করুন";
-  const [y, m, d] = String(lastDonationDate).slice(0, 10).split("-").map(Number);
-  return `আপনার সর্বশেষ রক্তদানের তারিখ: ${toBn(String(d).padStart(2, "0"))} ${BN_MONTHS[m - 1]} ${toBn(y)}`;
+  return `আপনার সর্বশেষ রক্তদানের তারিখ: ${bnDate(lastDonationDate)}`;
 }
 
 // Makes sure a donor has the reminder when they should (see above). Cheap: one
