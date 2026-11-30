@@ -847,8 +847,9 @@ const CALL_CANNOT_REASONS = [
   { key: "no_reason_given", label: "কারণ জানান নি" },
 ];
 const CALL_NOT_CALLED_REASONS = [
+  { key: "blood_not_needed", label: "রক্তের প্রয়োজন নেই" },
   { key: "note_reason", label: "নোটের কারণে" },
-  { key: "blood_not_needed", label: "রক্ত প্রয়োজন নেই" },
+  { key: "location_far", label: "ডোনারের লোকেশন দূরে" },
   { key: "other", label: "অন্যান্য" },
 ];
 

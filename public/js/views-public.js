@@ -403,13 +403,25 @@ const CANNOT_REASONS = [
   { key: "no_reason_given", label: "কারণ জানান নি" },
 ];
 
-// Sub-reasons for the "কল করিনি" status - "other" (অন্যান্য) is a normal
-// fixed reason like the first two, submitted immediately with no text
-// required. The free-text custom option ("কাষ্টম ব্যখ্যা") is separate,
-// rendered below as its own button that reveals an input field.
+// Sub-reasons for the "কল করিনি" status - its own independent list (see
+// renderReasonSubScreen below; স্কিপ করুন has its own separate SKIP_REASONS
+// list and the two are never meant to move together). "রক্তের প্রয়োজন নেই"
+// is specific to কল করিনি. "other" (অন্যান্য) is a normal fixed reason like
+// the rest - no text required. The free-text custom option ("কাষ্টম
+// ব্যখ্যা") is separate, rendered below as its own button that reveals an
+// input field, and only offered for কল করিনি, not for a skip.
 const NOT_CALLED_REASONS = [
+  { key: "blood_not_needed", label: "রক্তের প্রয়োজন নেই" },
   { key: "note_reason", label: "নোটের কারণে" },
-  { key: "blood_not_needed", label: "ডোনারের লোকেশন দূরে" },
+  { key: "location_far", label: "ডোনারের লোকেশন দূরে" },
+  { key: "other", label: "অন্যান্য" },
+];
+
+// Sub-reasons for "স্কিপ করুন" - independent from NOT_CALLED_REASONS above,
+// even though the two happen to share these three entries today.
+const SKIP_REASONS = [
+  { key: "note_reason", label: "নোটের কারণে" },
+  { key: "location_far", label: "ডোনারের লোকেশন দূরে" },
   { key: "other", label: "অন্যান্য" },
 ];
 
@@ -712,15 +724,16 @@ async function handleCallStatus(statusBox, box, donor, bloodGroup, status, callB
   await submitCallStatus(statusBox, box, donor, bloodGroup, status, null, callBtn, whatsappBtn, skipBtn);
 }
 
-// Shared by "কল করিনি" (not_called) and "স্কিপ করুন" (skipped) - identical
-// three fixed reasons - only the recorded status value and the question
-// header differ. The free-text "কাষ্টম ব্যখ্যা" option (up to 100 chars) is
+// Rendered for both "কল করিনি" (not_called) and "স্কিপ করুন" (skipped), but
+// each is passed its OWN independent reasons array (NOT_CALLED_REASONS /
+// SKIP_REASONS above) - only the status value, header text and reasons list
+// differ. The free-text "কাষ্টম ব্যখ্যা" option (up to 100 chars) is
 // offered for "কল করিনি" only, not for a skip.
-function renderReasonSubScreen(statusBox, box, donor, bloodGroup, callBtn, whatsappBtn, skipBtn, status, headerText) {
+function renderReasonSubScreen(statusBox, box, donor, bloodGroup, callBtn, whatsappBtn, skipBtn, status, headerText, reasons) {
   statusBox.innerHTML = "";
   const card = h("div", { class: "stack" });
   card.appendChild(h("h3", {}, headerText));
-  NOT_CALLED_REASONS.forEach((r) => {
+  reasons.forEach((r) => {
     card.appendChild(h("button", { class: "btn btn-outline", onclick: () => submitCallStatus(statusBox, box, donor, bloodGroup, status, r.key, callBtn, whatsappBtn, skipBtn) }, r.label));
   });
 
@@ -741,14 +754,14 @@ function renderReasonSubScreen(statusBox, box, donor, bloodGroup, callBtn, whats
 }
 
 function renderNotCalledReasons(statusBox, box, donor, bloodGroup, callBtn, whatsappBtn, skipBtn) {
-  renderReasonSubScreen(statusBox, box, donor, bloodGroup, callBtn, whatsappBtn, skipBtn, "not_called", "কেন কল করেননি?");
+  renderReasonSubScreen(statusBox, box, donor, bloodGroup, callBtn, whatsappBtn, skipBtn, "not_called", "কেন কল করেননি?", NOT_CALLED_REASONS);
 }
 
 // Recorded as its own "skipped" status (never "not_called") even though it
-// reuses the exact same reason sub-screen - see the comment on
+// reuses the same reason sub-screen renderer - see the comment on
 // STATUS_LABELS_BN.skipped in callLabels.js for why they're kept distinct.
 function renderSkippedReasons(statusBox, box, donor, bloodGroup, callBtn, whatsappBtn, skipBtn) {
-  renderReasonSubScreen(statusBox, box, donor, bloodGroup, callBtn, whatsappBtn, skipBtn, "skipped", "কেন স্কিপ করেছেন?");
+  renderReasonSubScreen(statusBox, box, donor, bloodGroup, callBtn, whatsappBtn, skipBtn, "skipped", "কেন স্কিপ করেছেন?", SKIP_REASONS);
 }
 
 async function submitCallStatus(statusBox, box, donor, bloodGroup, status, cannotReason, callBtn, whatsappBtn, skipBtn) {
