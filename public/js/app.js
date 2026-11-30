@@ -14,6 +14,7 @@ const ROUTES = [
   { path: "/settings", render: (p, v) => ViewsAccount.settings(v) },
   { path: "/more", render: (p, v) => ViewsAccount.more(v) },
   { path: "/notifications", render: (p, v) => ViewsAccount.notifications(v) },
+  { path: "/telegram", render: (p, v) => ViewsAccount.telegram(v) },
   { path: "/sms-preferences", render: (p, v) => ViewsAccount.smsPreferences(v) },
   { path: "/stop-sms", render: (p, v) => ViewsAccount.stopSms(v) },
   { path: "/admin", render: (p, v) => ViewsAdmin.dashboard(v) },
@@ -21,6 +22,7 @@ const ROUTES = [
   { path: "/admin/external-sources", render: (p, v) => ViewsAdmin.externalSources(v) },
   { path: "/admin/activity-log", render: (p, v) => ViewsAdmin.activityLog(v) },
   { path: "/admin/sms", render: (p, v) => ViewsAdmin.smsSettings(v) },
+  { path: "/admin/telegram-messages", render: (p, v) => ViewsAdmin.telegramMessages(v) },
   { path: "/admin/bulk-sms", render: (p, v) => ViewsAdmin.bulkSms(v) },
   { path: "/admin/sms-analytics", render: (p, v) => ViewsAdmin.smsAnalytics(v) },
   { path: "/admin/site-apis", render: (p, v) => ViewsAdmin.siteApis(v) },
@@ -128,7 +130,7 @@ function renderBottomNav(activePath) {
   items.forEach(([path, iconName, label]) => {
     const isActive = path === profileHref
       ? (activePath === "/profile" || activePath === profileHref)
-      : path === "/more" ? ["/more", "/settings", "/notifications", "/sms-preferences"].includes(activePath)
+      : path === "/more" ? ["/more", "/settings", "/notifications", "/sms-preferences", "/telegram"].includes(activePath)
       : activePath === path;
     const a = h("a", { href: path, "data-link": "", title: label }, [icon(iconName), h("span", {}, label)]);
     if (isActive) a.classList.add("active");
@@ -189,7 +191,7 @@ async function route() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
 
   // Gate donor-only / admin-only routes.
-  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/more", "/notifications", "/sms-preferences"].includes(path) && !APP.user) {
+  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/more", "/notifications", "/sms-preferences", "/telegram"].includes(path) && !APP.user) {
     return navigate("/login");
   }
   if (path.startsWith("/admin") && !(APP.user && (APP.user.isAdmin || APP.user.isRootAdmin))) {

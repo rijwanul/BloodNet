@@ -4,6 +4,7 @@ import { storeOtp, verifyOtp } from "../lib/kvstore.js";
 import { dispatchOtp, sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
+import { sendTelegramToUser } from "../lib/telegramMessages.js";
 import { genAndClaimRandomSlug } from "../lib/donorbd.js";
 
 const OTP_PURPOSES = ["register", "reset", "change_mobile"];
@@ -162,6 +163,7 @@ export async function handleForgotPasswordReset(request, env) {
     .bind(passwordHash, nowIso(), user.id)
     .run();
   await logActivity(env.DB, { actorUser: user, category: "account", actionText: "পাসওয়ার্ড রিসেট করেছেন (ভুলে যাওয়া পাসওয়ার্ড)" });
+  await sendTelegramToUser(env, settings, user, "password_changed");
   return ok({ reset: true });
 }
 
@@ -179,6 +181,7 @@ export async function handleChangePassword(request, env) {
     .bind(passwordHash, nowIso(), user.id)
     .run();
   await logActivity(env.DB, { actorUser: user, category: "account", actionText: "পাসওয়ার্ড পরিবর্তন করেছেন" });
+  await sendTelegramToUser(env, await getSettings(env.DB), user, "password_changed");
   return ok({ changed: true });
 }
 

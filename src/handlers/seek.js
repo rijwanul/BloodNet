@@ -5,6 +5,7 @@ import { getLock, setLock, clearLock, findLockForDonor, checkAndBumpRateLimit } 
 import { logActivity } from "../lib/activity.js";
 import { sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { addNotification, addCallAlert } from "../lib/notifications.js";
+import { sendTelegramToUser } from "../lib/telegramMessages.js";
 import { wakeExpiredSnoozes, sendPendingWakeSms } from "../lib/scheduled.js";
 import { statusLabel, CANNOT_REASON_LABELS_BN as CANNOT_REASON_LABELS } from "../lib/callLabels.js";
 
@@ -558,6 +559,10 @@ async function applyCallStatus(env, requester, donorId, callRowId, isCorrection,
   await Promise.all([
     // The donor's eligibility was already updated above, so {state}/{toggle}
     // in this SMS reflect the new (paused) availability.
+    // The same news on Telegram (own switch, own text), for a connected donor.
+    eligibilityChanged
+      ? sendTelegramToUser(env, settings, { ...donor, eligibility_status: "snoozed" }, "call_status", { status: statusLabel(status, cannotReason) })
+      : Promise.resolve(),
     eligibilityChanged && settings.sms_enabled_eligibility_change_by_call !== "0"
       ? renderSmsTemplate(env.DB, settings, "sms_eligibility_change_by_call", donor.mobile, { status: statusLabel(status, cannotReason) }).then((msg) =>
           sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_change_by_call")
@@ -620,7 +625,7 @@ export async function handleSeekDonorNumber(request, env) {
       .run();
     await env.DB.prepare("UPDATE users SET total_calls_made = total_calls_made + 1 WHERE id = ?").bind(requester.id).run();
     await env.DB.prepare("UPDATE users SET total_calls_received = total_calls_received + 1 WHERE id = ?").bind(donorId).run();
-    await addCallAlert(env.DB, await getSettings(env.DB), requester, donorId);
+    await addCallAlert(env, await getSettings(env.DB), requester, donorId);
   }
 
   return ok({ mobile: donor.mobile });

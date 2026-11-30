@@ -13,6 +13,7 @@ const ADMIN_NAV_ITEMS = [
   ["/admin/multisite-branding", "globe", "মাল্টিসাইট ব্র্যান্ডিং"],
   ["/admin/locations", "map-pin", "লোকেশন"],
   ["/admin/telegram-bots", "bot", "বটস"],
+  ["/admin/telegram-messages", "message-square-text", "টেলিগ্রাম মেসেজ"],
   ["/admin/telegram-log", "message-circle", "টেলিগ্রাম লগ"],
   ["/admin/help", "help-circle", "সহায়িকা"],
 ];
@@ -614,10 +615,13 @@ ViewsAdmin.telegramBots = async function (view) {
       listArea.appendChild(h("div", { class: "card stack" }, [
         h("div", { class: "row", style: "justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px" }, [
           h("div", {}, [
-            h("strong", {}, b.name),
+            h("strong", {}, [b.name, b.isPrimary ? h("span", { class: "badge-primary" }, " · প্রাইমারি") : ""]),
             h("div", { class: "small muted" }, `@${b.botUsername || "?"} · ${b.tokenMasked}`),
           ]),
           h("div", { class: "btn-row" }, [
+            h("button", { class: "btn btn-sm btn-outline", title: "এই বটে ইউজাররা একাউন্ট কানেক্ট করবেন ও আপডেট পাবেন। চাপলে ওয়েবহুকও নতুন করে রেজিস্টার হয়।", onclick: async () => {
+              try { await API.put(`/api/admin/telegram-bots/${b.id}`, { isPrimary: true }); toast(b.isPrimary ? "ওয়েবহুক আপডেট হয়েছে" : "প্রাইমারি করা হয়েছে"); load(); } catch (e) { toast(e.message); }
+            } }, b.isPrimary ? "ওয়েবহুক আপডেট" : "প্রাইমারি করুন"),
             h("button", { class: "btn btn-sm btn-outline", onclick: () => openBotForm(b) }, "এডিট"),
             h("button", { class: "btn btn-sm btn-danger", onclick: async () => {
               const sure = await confirmModal(`"${b.name}" বটটি ডিলিট করবেন? এটি টেলিগ্রাম থেকেও আনরেজিস্টার হয়ে যাবে।`);
@@ -661,10 +665,10 @@ ViewsAdmin.telegramLog = async function (view) {
     group_button: "গ্রুপ · বাটন", group_plain_url: "গ্রুপ · লিংক", group_delinked_url: "গ্রুপ · টেক্সট",
     summary_button: "সামারি · বাটন", summary_plain_url: "সামারি · লিংক", summary_delinked_url: "সামারি · টেক্সট",
     zero_donor_links: "শূন্য ডোনার · লিংক", zero_donor_delinked: "শূন্য ডোনার · টেক্সট",
-    usage_hint: "ইউজেস হিন্ট", none: "কোনো রিপ্লাই না",
+    usage_hint: "ইউজেস হিন্ট", account: "একাউন্ট কমান্ড", none: "কোনো রিপ্লাই না",
   };
   const TRIGGER_LABELS = {
-    command: "কমান্ড", mention: "মেনশন", freeform: "ফ্রিফর্ম", guest_mention: "গেস্ট মেনশন", reply_fallback: "প্যারেন্ট রিপ্লাই",
+    account: "একাউন্ট", command: "কমান্ড", mention: "মেনশন", freeform: "ফ্রিফর্ম", guest_mention: "গেস্ট মেনশন", reply_fallback: "প্যারেন্ট রিপ্লাই",
   };
 
   async function load(page = 1) {
@@ -912,7 +916,7 @@ ViewsAdmin.smsSettings = async function (view) {
   // ---- reminders to OFF donors ----
   const remCard = h("div", { class: "card stack" });
   remCard.appendChild(h("h3", {}, "OFF ডোনারদের রিমাইন্ডার"));
-  remCard.appendChild(h("p", { class: "small muted" }, "যে ডোনার নিজে OFF রেখেছেন (অথবা নতুন যোগ হয়ে এখনো ON করেননি), তাঁকে ON করার জন্য মনে করিয়ে দেওয়া হয়। শেষ রক্তদানের পর নির্ধারিত সময় (সাইট সেটিংসের এলিজিবিলিটি সময়) পার হলে তবেই রিমাইন্ডার যায়।"));
+  remCard.appendChild(h("p", { class: "small muted" }, "যে ডোনার নিজে OFF রেখেছেন (অথবা নতুন যোগ হয়ে এখনো ON করেননি), তাদের ON করার জন্য মনে করিয়ে দেওয়া হয়। শেষ রক্তদানের পর নির্ধারিত সময় (সাইট সেটিংসের এলিজিবিলিটি সময়) পার হলে তবেই রিমাইন্ডার যায়।"));
   const remDelay = h("input", { type: "number", min: "0" }); remDelay.value = s.eligibility_reopen_delay_days || "15";
   remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "OFF করার কত দিন পর প্রথম রিমাইন্ডার"), remDelay]));
   const remRepeat = h("input", { type: "number", min: "0" }); remRepeat.value = s.eligibility_reopen_repeat_days || "15";
@@ -926,7 +930,7 @@ ViewsAdmin.smsSettings = async function (view) {
   // ---- stop-SMS notice ----
   const stopCard = h("div", { class: "card stack" });
   stopCard.appendChild(h("h3", {}, "এসএমএস বন্ধের নোটিশ"));
-  stopCard.appendChild(h("p", { class: "small muted" }, "প্রতিটি ইউজার কতগুলো এসএমএস পেয়েছেন তা গোনা হয় (OTP বাদে)। এই সংখ্যায় পৌঁছালে তাঁকে একটি আলাদা এসএমএসে সকল এসএমএস বন্ধ করার লিংক পাঠানো হয়। এরপর আবার একই সংখ্যক এসএমএস গেলে (যেমন ২০, ৪০, ৬০) আবার যায়। নোটিশটি নিজে গোনায় ধরা হয় না। ০ দিলে নোটিশ বন্ধ।"));
+  stopCard.appendChild(h("p", { class: "small muted" }, "প্রতিটি ইউজার কতগুলো এসএমএস পেয়েছেন তা গোনা হয় (OTP বাদে)। এই সংখ্যায় পৌঁছালে তাদের একটি আলাদা এসএমএসে সকল এসএমএস বন্ধ করার লিংক পাঠানো হয়। এরপর আবার একই সংখ্যক এসএমএস গেলে (যেমন ২০, ৪০, ৬০) আবার যায়। নোটিশটি নিজে গোনায় ধরা হয় না। ০ দিলে নোটিশ বন্ধ।"));
   const stopThreshold = h("input", { type: "number", min: "0" }); stopThreshold.value = s.sms_stop_notice_threshold || "20";
   stopCard.appendChild(h("div", { class: "field" }, [h("label", {}, "কতগুলো এসএমএসের পর নোটিশ যাবে"), stopThreshold]));
   content.appendChild(stopCard);
@@ -1106,7 +1110,7 @@ ViewsAdmin.bulkSms = async function (view) {
   // ---- filters
   const fCard = h("div", { class: "card stack" });
   fCard.appendChild(h("h3", {}, "কাদের পাঠাবেন"));
-  fCard.appendChild(h("p", { class: "small muted" }, "যে ইউজার প্রোমোশনাল SMS (বা সকল SMS) বন্ধ রেখেছেন, তাঁকে কখনো পাঠানো হয় না। তাই তালিকায় শুধু প্রোমোশনাল SMS চালু আছে এমন ইউজার দেখায়।"));
+  fCard.appendChild(h("p", { class: "small muted" }, "যে ইউজার প্রোমোশনাল SMS (বা সকল SMS) বন্ধ রেখেছেন, তাদের কখনো পাঠানো হয় না। তাই তালিকায় শুধু প্রোমোশনাল SMS চালু আছে এমন ইউজার দেখায়।"));
   const select = (label, key, options) => {
     const el = h("select", {}, options.map(([v, t]) => h("option", { value: v }, t)));
     el.value = filters[key];
@@ -1245,6 +1249,52 @@ ViewsAdmin.bulkSms = async function (view) {
   };
 
   await reload();
+};
+
+// ------------------------------------------------------- TELEGRAM MESSAGES
+// Messages sent to a connected person's own Telegram chat: one switch and one text each.
+ViewsAdmin.telegramMessages = async function (view) {
+  const content = adminPage(view, "টেলিগ্রাম মেসেজ", "/admin/telegram-messages");
+  const s = await API.get("/api/admin/telegram-texts");
+
+  const mainCard = h("div", { class: "card stack" });
+  mainCard.appendChild(h("p", { class: "small muted" }, "ইউজাররা “অন্যান্য > টেলিগ্রাম” থেকে নিজের একাউন্ট প্রাইমারি বটের সাথে কানেক্ট করেন। কানেক্টেড ইউজারকে নিচের মেসেজগুলো টেলিগ্রামে পাঠানো হয়। OTP ও পাসওয়ার্ড কখনো টেলিগ্রামে পাঠানো হয় না। এসএমএসের দৈনিক লিমিট বা SMS API কী এখানে লাগে না।"));
+  const connRow = h("div", { class: "toggle-row" });
+  const connCb = h("input", { type: "checkbox" }); connCb.checked = !!s.connectEnabled;
+  wireInstantToggle(connCb, (p) => API.put("/api/admin/telegram-texts", p), "connectEnabled");
+  const connSw = h("label", { class: "switch" }); connSw.appendChild(connCb); connSw.appendChild(h("span", { class: "track" }));
+  connRow.appendChild(h("div", {}, [h("b", {}, "টেলিগ্রাম একাউন্ট কানেকশন"), h("div", { class: "small muted" }, "বন্ধ করলে কানেক্ট করা, বটের একাউন্ট কমান্ড ও এই মেসেজগুলো বন্ধ হয়ে যায়। (বটের ব্লাড গ্রুপ রিপ্লাই আগের মতোই চলে।)")]));
+  connRow.appendChild(connSw);
+  mainCard.appendChild(connRow);
+  content.appendChild(mainCard);
+
+  const varsCard = h("div", { class: "card stack" });
+  varsCard.appendChild(h("h3", {}, "ব্যবহারযোগ্য ভ্যারিয়েবল"));
+  varsCard.appendChild(h("p", { class: "small muted" }, "SMS এর মতোই: " + s.variables.map((v) => "{" + v + "}").join(", ") + "। এর মধ্যে {caller} শুধু “কল আসছে” মেসেজে মান পায় (কলারের নাম ও ঢাকা নাম্বার, যেমন রহিম (019****44))। যে মেসেজে মান নেই সেখানে ফাঁকা হয়ে যায়।"));
+  content.appendChild(varsCard);
+
+  const fields = {};
+  const checks = {};
+  s.types.forEach((t) => {
+    const card = h("div", { class: "card stack" });
+    const row = h("div", { class: "toggle-row" });
+    const cb = h("input", { type: "checkbox" }); cb.checked = !!t.enabled; checks[t.key] = cb;
+    wireInstantToggle(cb, (p) => API.put("/api/admin/telegram-texts", { types: { [t.key]: { enabled: p[t.key] } } }), t.key);
+    const sw = h("label", { class: "switch" }); sw.appendChild(cb); sw.appendChild(h("span", { class: "track" }));
+    row.appendChild(h("div", {}, [h("b", {}, t.label), h("div", { class: "small muted" }, t.userControlled ? "ইউজার নিজেও বন্ধ করতে পারেন" : "শুধু ইউজারের “সকল টেলিগ্রাম মেসেজ” সুইচ মানে")]));
+    row.appendChild(sw);
+    card.appendChild(row);
+    const f = h("textarea", { rows: "3" }); f.value = t.text; fields[t.key] = f;
+    card.appendChild(f);
+    content.appendChild(card);
+  });
+  const save = h("button", { class: "btn btn-primary" }, "সংরক্ষণ করুন");
+  save.onclick = async () => {
+    const types = {};
+    Object.entries(fields).forEach(([k, f]) => (types[k] = { text: f.value }));
+    try { await API.put("/api/admin/telegram-texts", { types }); toast("সংরক্ষণ করা হয়েছে"); } catch (e) { toast(e.message); }
+  };
+  content.appendChild(save);
 };
 
 ViewsAdmin.siteApis = async function (view) {

@@ -27,7 +27,7 @@ export async function setWebhook(token, url, secretToken) {
   const { data } = await callTelegramApi(token, "setWebhook", {
     url,
     secret_token: secretToken,
-    allowed_updates: ["message", "guest_message"],
+    allowed_updates: ["message", "guest_message", "callback_query"],
   });
   if (!data || !data.ok) throw new Error((data && data.description) || "ওয়েবহুক রেজিস্টার করা যায়নি");
   return data.result;
@@ -98,4 +98,23 @@ export async function answerGuestQuery(token, guestQueryId, text, { replyMarkup,
   const { data } = await callTelegramApi(token, "answerGuestQuery", { guest_query_id: guestQueryId, result });
   if (data && data.ok) return { ok: true, result: data.result };
   return { ok: false, description: (data && data.description) || "অজানা টেলিগ্রাম এরর (guest query)" };
+}
+
+// Inline-button taps arrive as callback_query updates; every one must be
+// answered (it stops the button's loading spinner).
+export async function answerCallbackQuery(token, callbackQueryId, text) {
+  const { data } = await callTelegramApi(token, "answerCallbackQuery", { callback_query_id: callbackQueryId, ...(text ? { text } : {}) });
+  return { ok: !!(data && data.ok) };
+}
+
+// Replaces a message's text (and, by sending no reply_markup, its buttons).
+export async function editMessageText(token, chatId, messageId, text, options = {}) {
+  const { data } = await callTelegramApi(token, "editMessageText", { chat_id: chatId, message_id: messageId, text, ...options });
+  return { ok: !!(data && data.ok), description: data && data.description };
+}
+
+// The "/" command list Telegram shows in the chat's menu.
+export async function setMyCommands(token, commands) {
+  const { data } = await callTelegramApi(token, "setMyCommands", { commands });
+  return { ok: !!(data && data.ok) };
 }

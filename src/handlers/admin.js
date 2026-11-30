@@ -345,7 +345,7 @@ export async function handleUserBulkAction(request, env) {
     // happens silently from their point of view.
     const settings = await getSettings(env.DB);
     const { sendNotificationSmsBatch, fillTemplate, smsVarsFromRow } = await import("../lib/sms.js");
-    const { results: targets } = await env.DB.prepare(`SELECT id, mobile, message_prefs, is_donor, eligibility_status FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
+    const { results: targets } = await env.DB.prepare(`SELECT id, mobile, name, message_prefs, is_donor, eligibility_status, telegram_chat_id, telegram_bot_id FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
     // People who switched off this SMS never get the new password by SMS, so
     // the admin is told how many to pass it to another way.
     const { smsBlockedByUser } = await import("../lib/msgprefs.js");
@@ -357,6 +357,9 @@ export async function handleUserBulkAction(request, env) {
       message: fillTemplate(settings.sms_password_reset_by_admin, smsVarsFromRow(settings, t, { password: newPassword }), settings),
     }));
     await sendNotificationSmsBatch(env.DB, settings, entries, "password_reset", { rows: new Map(targets.map((t) => [t.mobile, t])) });
+    // Telegram only: "your password was changed" (never the password itself).
+    const { sendTelegramToUser } = await import("../lib/telegramMessages.js");
+    for (const t of targets) if (t.telegram_chat_id) await sendTelegramToUser(env, settings, t, "password_changed");
   } else {
     return err("Invalid action");
   }
@@ -1035,6 +1038,7 @@ function botPublicShape(row) {
     enabledDm: !!row.enabled_dm,
     enabledGroups: !!row.enabled_groups,
     isActive: !!row.is_active,
+    isPrimary: !!row.is_primary,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -1055,6 +1059,40 @@ export async function handleTelegramBotSave(request, env, id) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_telegram_bots");
   if (resp) return resp;
   const body = await readJson(request);
+
+  // Make a bot the PRIMARY one (the one people connect their account to and
+  // that sends account messages). Exactly one bot is primary. Its webhook is
+  // registered again so it also receives button taps (callback queries), and
+  // its "/" command menu is set.
+  if (id && body.name === undefined && body.botToken === undefined && body.isPrimary !== undefined) {
+    const bot = await env.DB.prepare("SELECT * FROM telegram_bots WHERE id = ?").bind(id).first();
+    if (!bot) return err("বট পাওয়া যায়নি", 404);
+    if (!body.isPrimary) {
+      await env.DB.prepare("UPDATE telegram_bots SET is_primary = 0, updated_at = ? WHERE id = ?").bind(nowIso(), id).run();
+      await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `টেলিগ্রাম বট প্রাইমারি থেকে সরিয়েছেন: ${bot.name}` });
+      return ok({ updated: true });
+    }
+    if (!bot.is_active) return err("বন্ধ থাকা বট প্রাইমারি করা যায় না");
+    const base = (env.PUBLIC_SEEK_BASE_URL || new URL(request.url).origin).replace(/\/+$/, "");
+    try {
+      await setWebhook(bot.bot_token, `${base}/api/telegram/webhook/${id}`, bot.webhook_secret);
+    } catch (e) {
+      return err(`ওয়েবহুক রেজিস্টার ব্যর্থ: ${e.message}`);
+    }
+    try {
+      const { setMyCommands } = await import("../lib/telegramApi.js");
+      await setMyCommands(bot.bot_token, [
+        { command: "start", description: "শুরু / সাহায্য" },
+        { command: "connect", description: "একাউন্ট কানেক্ট করুন" },
+        { command: "disconnect", description: "একাউন্ট ডিসকানেক্ট" },
+        { command: "blood", description: "রক্তের গ্রুপ অনুযায়ী ডোনার সংখ্যা" },
+      ]);
+    } catch { /* the command menu is a convenience only */ }
+    await env.DB.prepare("UPDATE telegram_bots SET is_primary = 0 WHERE id != ?").bind(id).run();
+    await env.DB.prepare("UPDATE telegram_bots SET is_primary = 1, updated_at = ? WHERE id = ?").bind(nowIso(), id).run();
+    await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `টেলিগ্রাম বট প্রাইমারি করেছেন: ${bot.name}` });
+    return ok({ updated: true });
+  }
 
   if (id && body.name === undefined && body.botToken === undefined && body.isActive !== undefined) {
     const existing = await env.DB.prepare("SELECT name FROM telegram_bots WHERE id = ?").bind(id).first();
@@ -1101,6 +1139,9 @@ export async function handleTelegramBotSave(request, env, id) {
       await env.DB.prepare("DELETE FROM telegram_bots WHERE id = ?").bind(newId).run();
       return err(`ওয়েবহুক রেজিস্টার ব্যর্থ: ${e.message}`);
     }
+    // The first bot ever added becomes the primary one automatically.
+    const hasPrimary = await env.DB.prepare("SELECT id FROM telegram_bots WHERE is_primary = 1 AND is_active = 1").first();
+    if (!hasPrimary) await env.DB.prepare("UPDATE telegram_bots SET is_primary = 1 WHERE id = ?").bind(newId).run();
     await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `টেলিগ্রাম বট যোগ করেছেন: ${name} (@${botUsername})` });
     return ok({ id: newId });
   }
@@ -1202,4 +1243,42 @@ export async function handleTelegramMessageDelete(request, env, id) {
   // §5.4 step 4.
   await env.DB.prepare("UPDATE telegram_messages SET deleted_at = ? WHERE id = ?").bind(nowIso(), id).run();
   return ok({ deleted: true, telegramOk: result.ok, telegramDescription: result.description || null });
+}
+
+// ------------------------------------------------- TELEGRAM MESSAGES (admin)
+// Messages sent to a connected person's own Telegram chat: an on/off switch and
+// a text for each type, plus one switch for the whole connection feature.
+export async function handleTelegramMessagesGet(request, env) {
+  const { resp } = await requirePerm(request, env, "manage_telegram_bots");
+  if (resp) return resp;
+  const { TELEGRAM_TYPES, TELEGRAM_VARIABLES, tgEnabledByAdmin } = await import("../lib/telegramMessages.js");
+  const settings = await getSettings(env.DB);
+  return ok({
+    connectEnabled: settings.telegram_connect_enabled !== "0",
+    variables: TELEGRAM_VARIABLES,
+    types: TELEGRAM_TYPES.map((t) => ({
+      key: t.key,
+      label: t.label,
+      enabled: tgEnabledByAdmin(settings, t),
+      text: settings[`tg_${t.key}`] ?? t.defaultText,
+      userControlled: t.user,
+    })),
+  });
+}
+
+export async function handleTelegramMessagesUpdate(request, env) {
+  const { user: admin, resp } = await requirePerm(request, env, "manage_telegram_bots");
+  if (resp) return resp;
+  const { TELEGRAM_TYPES } = await import("../lib/telegramMessages.js");
+  const body = await readJson(request);
+  const patch = {};
+  if (body.connectEnabled !== undefined) patch.telegram_connect_enabled = body.connectEnabled ? "1" : "0";
+  for (const [key, v] of Object.entries(body.types || {})) {
+    if (!TELEGRAM_TYPES.find((t) => t.key === key) || !v) continue;
+    if (v.enabled !== undefined) patch[`tg_enabled_${key}`] = v.enabled ? "1" : "0";
+    if (typeof v.text === "string") patch[`tg_${key}`] = v.text.slice(0, 1000);
+  }
+  await setSettings(env.DB, patch);
+  await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: "টেলিগ্রাম মেসেজ সেটিংস আপডেট করেছেন" });
+  return ok({ updated: true });
 }

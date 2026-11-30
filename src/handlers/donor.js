@@ -3,6 +3,7 @@ import { getSettings, settingBool } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
 import { checkOtp } from "./auth.js";
+import { sendTelegramToUser } from "../lib/telegramMessages.js";
 import { dateChipVisible, DATE_CHIP_HIDE_DAYS, ensureDateReminder, holdBackDateReminder } from "../lib/notifications.js";
 
 function requireDonor(user) {
@@ -84,6 +85,7 @@ export async function handleDonorEligibility(request, env) {
       .bind(nowIso(), user.id)
       .run();
     await logActivity(env.DB, { actorUser: user, category: "settings", actionText: "নিজের এলিজিবিলিটি চালু করেছেন" });
+    await sendTelegramToUser(env, await getSettings(env.DB), { ...user, eligibility_status: "on" }, "availability_changed");
     return ok({ status: "on" });
   }
 
@@ -130,6 +132,7 @@ export async function handleDonorEligibility(request, env) {
         .run();
     }
     await logActivity(env.DB, { actorUser: user, category: "settings", actionText: `নিজের এলিজিবিলিটি বন্ধ/স্থগিত করেছেন (${reasonLabel})` });
+    await sendTelegramToUser(env, await getSettings(env.DB), { ...user, eligibility_status: "off" }, "availability_changed");
     return ok({ status: "updated" });
   }
 

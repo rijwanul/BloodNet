@@ -299,6 +299,7 @@ th { color: var(--ink-soft); font-weight: 600; font-size: 0.8rem; text-transform
 .bulk-row:last-child { border-bottom: none; }
 .bulk-row--off { opacity: 0.55; }
 .bulk-row__main { display: flex; flex-direction: column; min-width: 0; }
+.badge-primary { color: var(--primary); font-weight: 700; }
 .notif-list { display: flex; flex-direction: column; gap: 10px; }
 
 .notif-item { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }

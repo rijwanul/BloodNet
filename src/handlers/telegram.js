@@ -8,6 +8,7 @@ import { nowIso } from "../lib/util.js";
 import { BLOOD_GROUPS, extractBloodGroupFromText, containsGenericBloodWord, normalizeBloodGroupToken, shortBloodGroupCode } from "../lib/blood-group.js";
 import { sendMessage, answerGuestQuery } from "../lib/telegramApi.js";
 import { getSettings, settingInt } from "../lib/settings.js";
+import { handleAccountMessage, handleAccountCallback } from "./telegramAccount.js";
 
 // ------------------------------------------------------------------ HELPERS
 
@@ -361,6 +362,12 @@ async function handleRegularMessage(env, bot, message) {
   if (chatType === "channel") return; // out of scope - only private/group/supergroup
   const isPrivate = chatType === "private";
 
+  // Account commands (connect, /stop-notification, ...) come first in private
+  // chats and work even when the bot's blood-group "DM replies" switch is off
+  // (they have their own admin switch). Anything that is not an account
+  // message falls through to the blood-group logic below, unchanged.
+  if (isPrivate && (await handleAccountMessage(env, bot, message))) return;
+
   // §6.2/§6.5 - a disabled toggle still 200-acks (caller does that) but
   // does no processing or logging at all.
   if (isPrivate && !bot.enabled_dm) return;
@@ -472,10 +479,12 @@ export async function handleTelegramWebhook(request, env, botIdParam) {
 
   const message = update.message;
   const guestMessage = update.guest_message;
-  if (!message && !guestMessage) return new Response(null, { status: 200 }); // other update types (callback_query, etc.) are out of scope
+  const callbackQuery = update.callback_query;
+  if (!message && !guestMessage && !callbackQuery) return new Response(null, { status: 200 }); // other update types are out of scope
 
   try {
-    if (guestMessage) await handleGuestMessage(env, bot, guestMessage);
+    if (callbackQuery) await handleAccountCallback(env, bot, callbackQuery);
+    else if (guestMessage) await handleGuestMessage(env, bot, guestMessage);
     else await handleRegularMessage(env, bot, message);
   } catch {
     // Swallow processing errors rather than surfacing a 5xx - Telegram would

@@ -365,7 +365,7 @@ export async function handleSeekListClaim(request, env, ctx) {
       .run(),
     env.DB.prepare("UPDATE users SET total_calls_made = total_calls_made + 1 WHERE id = ?").bind(requester.id).run(),
     env.DB.prepare("UPDATE users SET total_calls_received = total_calls_received + 1 WHERE id = ?").bind(donorId).run(),
-    addCallAlert(env.DB, settings, requester, donorId),
+    addCallAlert(env, settings, requester, donorId),
   ]);
   track(ctx, env.DB, "list_claim_ok");
 
