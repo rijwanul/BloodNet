@@ -1082,7 +1082,11 @@ export async function handleTelegramBotSave(request, env, id) {
     try {
       const { setMyCommands } = await import("../lib/telegramApi.js");
       await setMyCommands(bot.bot_token, [
-        { command: "start", description: "শুরু / সাহায্য" },
+        { command: "start", description: "শুরু / প্রধান মেনু" },
+        { command: "menu", description: "প্রধান মেনু" },
+        { command: "status", description: "ডোনেশন status দেখুন ও বদলান" },
+        { command: "donated", description: "রক্তদানের তথ্য যোগ করুন" },
+        { command: "profile", description: "আমার প্রোফাইল (শেয়ার করা যায়)" },
         { command: "connect", description: "একাউন্ট কানেক্ট করুন" },
         { command: "disconnect", description: "একাউন্ট ডিসকানেক্ট" },
         { command: "blood", description: "রক্তের গ্রুপ অনুযায়ী ডোনার সংখ্যা" },

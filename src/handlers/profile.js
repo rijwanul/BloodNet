@@ -517,3 +517,28 @@ export async function handlePublicProfile(request, env, slug, ctx) {
   });
 }
 
+
+// What a STRANGER sees on this person's public profile, for places outside the
+// profile page (the Telegram bot's forwardable profile message). Only fields the
+// person made "public" (and always the name); NEVER the mobile number, whatever
+// its setting.
+export async function strangerProfileView(env, user) {
+  const vis = { ...DEFAULT_VISIBILITY, ...safeJson(user.visibility_json) };
+  const show = (field) => vis[field] === "public";
+  const explicit = await donationCount(env.DB, user.id);
+  const location = user.location_id ? await env.DB.prepare("SELECT name FROM locations WHERE id = ?").bind(user.location_id).first() : null;
+  let status = user.eligibility_status;
+  if (status === "snoozed" && user.eligibility_snooze_until && user.eligibility_snooze_until <= nowIso()) status = "on";
+  return {
+    name: user.name,
+    username: user.username_display || user.username_slug || null,
+    isDonor: !!user.is_donor,
+    bloodGroup: user.blood_group,
+    eligibilityLabel: show("eligibility_status") ? ELIGIBILITY_LABELS_BN[status] || status : null,
+    lastDonationDate: show("last_donation_date") ? user.last_donation_date : null,
+    totalDonations: show("total_donations") ? explicit + (user.extra_donation_count || 0) : null,
+    locationName: show("location") && location ? location.name : null,
+    addressSummary: show("address_summary") ? user.address_summary : null,
+    note: show("note") ? user.donor_note : null,
+  };
+}
