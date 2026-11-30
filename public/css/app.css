@@ -286,6 +286,13 @@ th { color: var(--ink-soft); font-weight: 600; font-size: 0.8rem; text-transform
 .banner__dismiss:hover { opacity: 1; }
 .banner--chip { align-items: center; background: var(--surface-2); color: var(--ink-soft); }
 .banner__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.menu-list { display: flex; flex-direction: column; gap: 10px; }
+.menu-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line, rgba(0,0,0,.08)); border-radius: var(--radius-sm); color: inherit; text-decoration: none; }
+.menu-item:hover { background: var(--surface-2); }
+.menu-item__icon { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--primary); flex-shrink: 0; }
+.menu-item__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.menu-item__chev { color: var(--ink-soft); display: flex; }
+.back-link { display: inline-flex; align-items: center; gap: 2px; font-size: 0.9rem; color: var(--ink-soft); text-decoration: none; margin-bottom: 6px; }
 .notif-list { display: flex; flex-direction: column; gap: 10px; }
 .notif-item { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .flash-highlight { animation: bn-flash 2s ease-out; }

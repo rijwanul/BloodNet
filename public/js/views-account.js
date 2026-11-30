@@ -1135,17 +1135,42 @@ ViewsAccount.calls = async function (view) {
 
 // ----------------------------------------------------------------- SETTINGS
 // ------------------------------------------------------------------- MORE
-// "অন্যান্য": notification history, SMS preferences and a way into Settings.
+// "অন্যান্য": a menu only. Each row opens its own page (like a "More" menu in
+// a social app): notifications, SMS preferences, settings.
+const MORE_ITEMS = [
+  { href: "/notifications", icon: "bell", title: "নোটিফিকেশন", sub: "কল ও অন্যান্য আপডেটের তালিকা" },
+  { href: "/sms-preferences", icon: "message-square", title: "SMS পছন্দ", sub: "কোন কোন SMS পাবেন তা ঠিক করুন" },
+  { href: "/settings", icon: "settings", title: "সেটিংস", sub: "পাসওয়ার্ড, ডোনার মোড ইত্যাদি" },
+];
+
 ViewsAccount.more = async function (view) {
   view.innerHTML = "";
   view.appendChild(h("h2", {}, "অন্যান্য"));
-  const [notif, msgs] = await Promise.all([API.get("/api/notifications"), API.get("/api/me/messages")]);
+  const list = h("div", { class: "menu-list" });
+  MORE_ITEMS.forEach((it) => {
+    list.appendChild(h("a", { href: it.href, "data-link": "", class: "menu-item" }, [
+      h("span", { class: "menu-item__icon" }, icon(it.icon)),
+      h("span", { class: "menu-item__text" }, [h("b", {}, it.title), h("span", { class: "small muted" }, it.sub)]),
+      h("span", { class: "menu-item__chev" }, icon("chevron-right", "small")),
+    ]));
+  });
+  view.appendChild(list);
+};
 
-  // ---- notifications
-  const nCard = h("div", { class: "card stack" });
-  nCard.appendChild(h("h3", {}, "নোটিফিকেশন"));
+// Header of every page that opens from the More menu: a way back and a title.
+function moreSubpageHeader(view, title) {
+  view.innerHTML = "";
+  view.appendChild(h("a", { href: "/more", "data-link": "", class: "back-link" }, [icon("chevron-left", "small"), " অন্যান্য"]));
+  view.appendChild(h("h2", {}, title));
+}
+
+// ------------------------------------------------------------ NOTIFICATIONS
+ViewsAccount.notifications = async function (view) {
+  moreSubpageHeader(view, "নোটিফিকেশন");
+  const notif = await API.get("/api/notifications");
+  const card = h("div", { class: "card stack" });
   const list = h("div", { class: "notif-list" });
-  nCard.appendChild(list);
+  card.appendChild(list);
   const clearBtn = h("button", { class: "btn btn-outline btn-sm" }, "সব মুছে ফেলুন");
   const renderList = (items) => {
     list.innerHTML = "";
@@ -1164,16 +1189,18 @@ ViewsAccount.more = async function (view) {
   clearBtn.onclick = async () => {
     try { await API.post("/api/notifications/clear", {}); renderList([]); } catch (e) { toast(e.message); }
   };
-  nCard.appendChild(clearBtn);
-  view.appendChild(nCard);
+  card.appendChild(clearBtn);
+  view.appendChild(card);
+};
 
-  // ---- SMS preferences
+// -------------------------------------------------------------- SMS PREFERENCES
+ViewsAccount.smsPreferences = async function (view) {
+  moreSubpageHeader(view, "SMS পছন্দ");
+  const msgs = await API.get("/api/me/messages");
   const sCard = h("div", { class: "card stack" });
-  sCard.appendChild(h("h3", {}, "SMS পছন্দ"));
   view.appendChild(sCard);
   const renderSms = (state) => {
     sCard.innerHTML = "";
-    sCard.appendChild(h("h3", {}, "SMS পছন্দ"));
     if (state.smsAllOff) {
       sCard.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল SMS বন্ধ রেখেছেন। শুধু লগইনের OTP আসবে।"));
       const onBtn = h("button", { class: "btn btn-primary" }, "সকল এসএমএস চালু");
@@ -1205,13 +1232,6 @@ ViewsAccount.more = async function (view) {
     }
   };
   renderSms(msgs);
-
-  // ---- settings
-  const setCard = h("div", { class: "card stack" });
-  setCard.appendChild(h("h3", {}, "সেটিংস"));
-  setCard.appendChild(h("p", { class: "small muted" }, "পাসওয়ার্ড পরিবর্তন, ডোনার মোড ইত্যাদি।"));
-  setCard.appendChild(h("a", { href: "/settings", "data-link": "", class: "btn btn-outline" }, "সেটিংস খুলুন"));
-  view.appendChild(setCard);
 };
 
 // The page behind the "stop all SMS" link sent in the notice SMS. Logged in:
@@ -1232,7 +1252,7 @@ ViewsAccount.stopSms = async function (view) {
       catch (e) { toast(e.message); }
     };
     card.appendChild(onBtn);
-    card.appendChild(h("a", { href: "/more", "data-link": "", class: "btn btn-outline" }, "অন্যান্য পেজে যান"));
+    card.appendChild(h("a", { href: "/sms-preferences", "data-link": "", class: "btn btn-outline" }, "SMS পছন্দ দেখুন"));
     box.appendChild(card);
   };
   const stopNow = async () => {
@@ -1251,8 +1271,7 @@ ViewsAccount.stopSms = async function (view) {
 };
 
 ViewsAccount.settings = async function (view) {
-  view.innerHTML = "";
-  view.appendChild(h("h2", {}, "সেটিংস"));
+  moreSubpageHeader(view, "সেটিংস");
 
   if (APP.user.mustChangePassword) {
     view.appendChild(h("div", { class: "banner banner-error" }, "প্রথমবার লগইন করেছেন - অনুগ্রহ করে পাসওয়ার্ড পরিবর্তন করুন।"));
