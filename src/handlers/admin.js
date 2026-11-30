@@ -437,6 +437,7 @@ export async function handleSmsSettingsGet(request, env) {
     sms_eligibility_change_by_call: settings.sms_eligibility_change_by_call,
     sms_donation_reminder: settings.sms_donation_reminder,
     sms_eligibility_reopened: settings.sms_eligibility_reopened,
+    sms_eligibility_unknown_date: settings.sms_eligibility_unknown_date,
     otp_test_mode: settings.otp_test_mode === "1",
     manual_otp: settings.manual_otp,
     greensms_api_key: settings.greensms_api_key,
@@ -447,6 +448,11 @@ export async function handleSmsSettingsGet(request, env) {
     sms_enabled_eligibility_change_by_call: settings.sms_enabled_eligibility_change_by_call !== "0",
     sms_enabled_donation_reminder: settings.sms_enabled_donation_reminder !== "0",
     sms_enabled_eligibility_reopened: settings.sms_enabled_eligibility_reopened !== "0",
+    sms_enabled_eligibility_unknown_date: settings.sms_enabled_eligibility_unknown_date === "1",
+    eligibility_reopen_delay_days: settings.eligibility_reopen_delay_days || "15",
+    eligibility_reopen_repeat_days: settings.eligibility_reopen_repeat_days || "15",
+    eligibility_reminder_max: settings.eligibility_reminder_max || "3",
+    sms_batch_per_run: settings.sms_batch_per_run || "8",
     sms_daily_limit_user_initiated: settings.sms_daily_limit_user_initiated || "3",
     sms_daily_limit_system: settings.sms_daily_limit_system || "3",
     sms_over_limit_otp_message: settings.sms_over_limit_otp_message || "আপনার দৈনিক এসএমএস লিমিট শেষ হয়েছে। 01883-600680 নাম্বারে কল করুন",
@@ -457,13 +463,28 @@ export async function handleSmsSettingsUpdate(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");
   if (resp) return resp;
   const body = await readJson(request);
-  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
+  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
   const patch = {};
   for (const k of allowed) if (typeof body[k] === "string") patch[k] = body[k];
   if (body.otp_test_mode !== undefined) patch.otp_test_mode = body.otp_test_mode ? "1" : "0";
   for (const k of ["sms_enabled_account_created_self", "sms_enabled_account_created_import", "sms_enabled_otp", "sms_enabled_password_reset", "sms_enabled_eligibility_change_by_call", "sms_enabled_donation_reminder", "sms_enabled_eligibility_reopened"]) {
     if (body[k] !== undefined) patch[k] = body[k] ? "1" : "0";
   }
+  // The unknown-date reminder is OFF by default. Its clock starts the moment
+  // the admin turns it on (so nobody gets a reminder for a backlog built up
+  // while it was off); turning it off clears the clock, so on-off-on starts again.
+  if (body.sms_enabled_eligibility_unknown_date !== undefined) {
+    const turnOn = !!body.sms_enabled_eligibility_unknown_date;
+    const wasOn = (await getSettings(env.DB)).sms_enabled_eligibility_unknown_date === "1";
+    patch.sms_enabled_eligibility_unknown_date = turnOn ? "1" : "0";
+    if (turnOn && !wasOn) patch.eligibility_unknown_date_since = nowIso();
+    if (!turnOn) patch.eligibility_unknown_date_since = "";
+  }
+  for (const k of ["eligibility_reopen_delay_days", "eligibility_reopen_repeat_days"]) {
+    if (body[k] !== undefined) patch[k] = String(Math.max(0, parseInt(body[k], 10) || 0));
+  }
+  if (body.eligibility_reminder_max !== undefined) patch.eligibility_reminder_max = String(Math.max(0, parseInt(body.eligibility_reminder_max, 10) || 0));
+  if (body.sms_batch_per_run !== undefined) patch.sms_batch_per_run = String(Math.min(30, Math.max(1, parseInt(body.sms_batch_per_run, 10) || 8)));
   if (body.sms_daily_limit_user_initiated !== undefined) patch.sms_daily_limit_user_initiated = String(Math.max(0, parseInt(body.sms_daily_limit_user_initiated, 10) || 0));
   if (body.sms_daily_limit_system !== undefined) patch.sms_daily_limit_system = String(Math.max(0, parseInt(body.sms_daily_limit_system, 10) || 0));
   await setSettings(env.DB, patch);
@@ -471,7 +492,7 @@ export async function handleSmsSettingsUpdate(request, env) {
   return ok({ updated: true });
 }
 
-const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened"];
+const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date"];
 
 export async function handleSmsTest(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");
@@ -613,8 +634,6 @@ export async function handleSiteSettingsGet(request, env) {
     welcome_subheading: settings.welcome_subheading,
     welcome_small_text: settings.welcome_small_text,
     eligibility_wait_months: settings.eligibility_wait_months,
-    eligibility_reopen_delay_days: settings.eligibility_reopen_delay_days || "15",
-    eligibility_reopen_repeat_days: settings.eligibility_reopen_repeat_days || "15",
     self_deletion_enabled: settings.self_deletion_enabled === "1",
     session_days: settings.session_days || "90",
     show_seek_option: settings.show_seek_option !== "0",
@@ -653,8 +672,6 @@ export async function handleSiteSettingsUpdate(request, env) {
     if (typeof body[k] === "string") patch[k] = body[k];
   }
   if (body.eligibility_wait_months !== undefined) patch.eligibility_wait_months = String(parseInt(body.eligibility_wait_months, 10) || 0);
-  if (body.eligibility_reopen_delay_days !== undefined) patch.eligibility_reopen_delay_days = String(Math.max(0, parseInt(body.eligibility_reopen_delay_days, 10) || 0));
-  if (body.eligibility_reopen_repeat_days !== undefined) patch.eligibility_reopen_repeat_days = String(Math.max(0, parseInt(body.eligibility_reopen_repeat_days, 10) || 0));
   if (body.self_deletion_enabled !== undefined) patch.self_deletion_enabled = body.self_deletion_enabled ? "1" : "0";
   if (body.session_days !== undefined) patch.session_days = String(Math.max(1, parseInt(body.session_days, 10) || 90));
   if (body.show_seek_option !== undefined) patch.show_seek_option = body.show_seek_option ? "1" : "0";

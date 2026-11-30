@@ -25,7 +25,7 @@ import { getCurrentUser } from "../lib/authctx.js";
 import { getLock, setLock, clearLock, bumpWindowCounter } from "../lib/kvstore.js";
 import { bumpStat } from "../lib/stats.js";
 import {
-  wakeSnoozedDonors,
+  wakeSnoozedDonorsAndNotify,
   releaseExpiredLocks,
   pruneOldExclusions,
   donorPublicShape,
@@ -201,7 +201,7 @@ export async function handleSeekList(request, env, ctx) {
   // Same background housekeeping the one-by-one flow does after its first
   // donor: wake snoozed donors, release expired locks.
   if (ctx && ctx.waitUntil) {
-    ctx.waitUntil(wakeSnoozedDonors(env.DB));
+    ctx.waitUntil(wakeSnoozedDonorsAndNotify(env));
     ctx.waitUntil(releaseExpiredLocks(env.DB));
   }
 

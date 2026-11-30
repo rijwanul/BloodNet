@@ -4,14 +4,21 @@ import { getCurrentUser, publicUserFields } from "../lib/authctx.js";
 import { getLock, setLock, clearLock, findLockForDonor, checkAndBumpRateLimit } from "../lib/kvstore.js";
 import { logActivity } from "../lib/activity.js";
 import { sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
+import { wakeExpiredSnoozes, sendPendingWakeSms } from "../lib/scheduled.js";
 import { statusLabel, CANNOT_REASON_LABELS_BN as CANNOT_REASON_LABELS } from "../lib/callLabels.js";
 
+// Flips expired pauses back to ON (so searches are correct immediately) and
+// flags those donors for the "ON again" SMS. Returns how many were flipped.
 export async function wakeSnoozedDonors(db) {
-  await db
-    .prepare(
-      "UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL WHERE is_donor = 1 AND eligibility_status = 'snoozed' AND eligibility_snooze_until IS NOT NULL AND eligibility_snooze_until <= datetime('now')"
-    )
-    .run();
+  return wakeExpiredSnoozes(db);
+}
+
+// Same, plus sends the SMS right away in the background (at most 3 donors
+// per request to stay inside the Free plan's subrequest limit; the cron
+// sends whatever is left).
+export async function wakeSnoozedDonorsAndNotify(env) {
+  const n = await wakeExpiredSnoozes(env.DB);
+  if (n > 0) await sendPendingWakeSms(env, 3);
 }
 
 export async function releaseExpiredLocks(db) {
@@ -30,8 +37,9 @@ export async function pruneOldExclusions(db, requesterId, windowMinutes) {
     .run();
 }
 
-export async function handleSeekCount(request, env) {
-  await wakeSnoozedDonors(env.DB);
+export async function handleSeekCount(request, env, ctx) {
+  const woke = await wakeSnoozedDonors(env.DB);
+  if (woke > 0 && ctx && ctx.waitUntil) ctx.waitUntil(sendPendingWakeSms(env, 3));
   const url = new URL(request.url);
   const bloodGroup = url.searchParams.get("bloodGroup");
   if (!isValidBloodGroup(bloodGroup)) return err("সঠিক রক্তের গ্রুপ দিন");
@@ -286,7 +294,7 @@ export async function handleSeekPrefetch(request, env, ctx) {
   // or whose lock just expired becomes selectable again within one donor's
   // worth of browsing, not only on the hourly cron.
   if (ctx && ctx.waitUntil) {
-    ctx.waitUntil(wakeSnoozedDonors(env.DB));
+    ctx.waitUntil(wakeSnoozedDonorsAndNotify(env));
     ctx.waitUntil(releaseExpiredLocks(env.DB));
   }
 
@@ -338,7 +346,7 @@ export async function handleSeekClaim(request, env, ctx) {
   // here too since claim can, in principle, be called without a prefetch
   // immediately before it.
   if (ctx && ctx.waitUntil) {
-    ctx.waitUntil(wakeSnoozedDonors(env.DB));
+    ctx.waitUntil(wakeSnoozedDonorsAndNotify(env));
     ctx.waitUntil(releaseExpiredLocks(env.DB));
   }
 

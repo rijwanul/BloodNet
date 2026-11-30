@@ -19,7 +19,31 @@ export async function handleDonorStatus(request, env) {
     lastDonationDate: user.last_donation_date,
     lastEligibilityChangeNote: user.last_eligibility_change_note,
     pendingDonationPrompt: !!user.pending_donation_prompt,
+    dateChipVisible: dateChipVisible(user),
   });
+}
+
+// The "last donation date" chip on the home page stays hidden after the
+// donor dismisses it, for DATE_CHIP_HIDE_DAYS days, unless the date itself
+// changes in the meantime (then it shows again at once).
+export const DATE_CHIP_HIDE_DAYS = 30;
+export function dateChipVisible(user) {
+  if (!user.date_chip_dismissed_at) return true;
+  const current = user.last_donation_date || "";
+  if ((user.date_chip_dismissed_date || "") !== current) return true;
+  const dismissed = new Date(user.date_chip_dismissed_at.replace(" ", "T") + "Z").getTime();
+  if (!Number.isFinite(dismissed)) return true;
+  return Date.now() - dismissed >= DATE_CHIP_HIDE_DAYS * 86400 * 1000;
+}
+
+export async function handleDismissDateChip(request, env) {
+  const user = await getCurrentUser(request, env);
+  if (!requireDonor(user)) return err("লগইন অথবা ডোনার একাউন্ট প্রয়োজন", 401);
+  await env.DB
+    .prepare("UPDATE users SET date_chip_dismissed_at = ?, date_chip_dismissed_date = ? WHERE id = ?")
+    .bind(nowIso(), user.last_donation_date || "", user.id)
+    .run();
+  return ok({ dismissed: true });
 }
 
 // Persists dismissing the call-status banner on /quick, server-side -
@@ -59,7 +83,7 @@ export async function handleDonorEligibility(request, env) {
 
   if (action === "on") {
     await env.DB
-      .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, pending_donation_prompt = 0, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, updated_at = ? WHERE id = ?")
+      .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, pending_donation_prompt = 0, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
       .bind(nowIso(), user.id)
       .run();
     await logActivity(env.DB, { actorUser: user, category: "settings", actionText: "নিজের এলিজিবিলিটি চালু করেছেন" });
@@ -104,7 +128,7 @@ export async function handleDonorEligibility(request, env) {
       // reopen-reminder's delay-before-first-send is measured from this.
       reasonLabel = "যতদিন না নিজে চালু করেন";
       await env.DB
-        .prepare("UPDATE users SET eligibility_status = 'off', eligibility_snooze_until = NULL, eligibility_snooze_reason = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, updated_at = ? WHERE id = ?")
+        .prepare("UPDATE users SET eligibility_status = 'off', eligibility_snooze_until = NULL, eligibility_snooze_reason = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
         .bind(reasonLabel, nowIso(), nowIso(), user.id)
         .run();
     }
@@ -124,7 +148,7 @@ export async function handleDonorDismissDonationPrompt(request, env) {
   if (!requireDonor(user)) return err("লগইন অথবা ডোনার একাউন্ট প্রয়োজন", 401);
   await env.DB
     .prepare(
-      "UPDATE users SET pending_donation_prompt = 0, donation_reminder_sent = 0, eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, updated_at = ? WHERE id = ?"
+      "UPDATE users SET pending_donation_prompt = 0, donation_reminder_sent = 0, eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?"
     )
     .bind(nowIso(), user.id)
     .run();
@@ -173,12 +197,25 @@ export async function handleDirectDonationEntry(request, env) {
 
   const until = new Date(date);
   until.setMonth(until.getMonth() + (waitMonths || 3));
-  await env.DB
-    .prepare(
-      "UPDATE users SET last_donation_date = ?, eligibility_status = 'snoozed', eligibility_snooze_until = ?, eligibility_snooze_reason = 'সাম্প্রতিক রক্তদান', pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
-    )
-    .bind(date, until.toISOString().replace("T", " ").slice(0, 19), nowIso(), user.id)
-    .run();
+  if (until.getTime() <= Date.now()) {
+    // The date is old enough that the wait is already over: the donor is
+    // available now, so switch ON directly. (Going through a pause that is
+    // already expired would flag a pointless "you are ON again" SMS, right
+    // after they updated their own date.)
+    await env.DB
+      .prepare(
+        "UPDATE users SET last_donation_date = ?, eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
+      )
+      .bind(date, nowIso(), user.id)
+      .run();
+  } else {
+    await env.DB
+      .prepare(
+        "UPDATE users SET last_donation_date = ?, eligibility_status = 'snoozed', eligibility_snooze_until = ?, eligibility_snooze_reason = 'সাম্প্রতিক রক্তদান', eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
+      )
+      .bind(date, until.toISOString().replace("T", " ").slice(0, 19), nowIso(), user.id)
+      .run();
+  }
 
   await logActivity(env.DB, { actorUser: user, category: "donation", actionText: `রক্তদানের তথ্য যোগ করেছেন (${date})` });
   return ok({ recorded: true });

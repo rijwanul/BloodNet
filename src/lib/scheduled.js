@@ -1,6 +1,7 @@
-import { getSettings, setSettings } from "./settings.js";
+import { getSettings, setSettings, settingInt } from "./settings.js";
 import { sendNotificationSms, renderSmsTemplate } from "./sms.js";
 import { logActivity } from "./activity.js";
+import { nowIso } from "./util.js";
 
 // Finds donors who said "can_donate" on a call (pending_donation_prompt=1),
 // where 48h have passed since that prompt and no reminder has been sent
@@ -80,101 +81,186 @@ async function archiveAndClearSmsRecords(db) {
   await db.prepare("UPDATE users SET sms_highest_daily_count = 0, sms_highest_daily_date = NULL").run();
 }
 
-// Reminds a donor who manually turned eligibility OFF (not 'snoozed' -
-// that auto-resuming state is handled by runEligibilitySnoozeWakeSweep
-// below) that they're free to turn it back on, once ALL of these hold:
-//  1. eligibility_status = 'off' (a deliberate choice, not a temporary pause)
-//  2. last_donation_date is older than the site's wait timeline
-//     (settings.eligibility_wait_months)
-//  3. they turned it off at least eligibility_reopen_delay_days ago (admin-
-//     configurable, default 15) - so someone who JUST turned it off
-//     manually isn't immediately nagged, even if their last donation
-//     already happens to be old enough
-//  4. no reopen-reminder was sent to them in the last
-//     eligibility_reopen_repeat_days (admin-configurable, default 15) -
-//     repeat-suppression so this doesn't re-send every sweep run
-// This is notification-only - it does NOT flip eligibility_status back to
-// 'on' automatically. 'off' was a deliberate choice; the donor decides.
-// eligibility_off_since is stamped only when a donor chooses indefinite
-// "off" themselves (see donor.js) - never for the temporary snooze states,
-// and cleared whenever they turn eligibility on again or stop being a
-// donor entirely (both of which also take them out of this query's WHERE
-// clause, is_donor=1 AND eligibility_status='off').
-export async function runEligibilityReopenSweep(env) {
-  const settings = await getSettings(env.DB);
-  if (settings.sms_enabled_eligibility_reopened === "0") return;
-  const waitMonths = parseInt(settings.eligibility_wait_months, 10) || 3;
-  const delayDays = parseInt(settings.eligibility_reopen_delay_days, 10) || 15;
-  const repeatDays = parseInt(settings.eligibility_reopen_repeat_days, 10) || 15;
+// ---------------------------------------------------------------------
+// Eligibility reminders and "pause ended" SMS
+//
+// Cloudflare's Free plan allows only ~50 subrequests (D1 queries, fetches)
+// per invocation, so everything below works on a small batch per run (the
+// admin setting sms_batch_per_run, default 8) and leaves the rest for the
+// next run. With a 5-minute cron that still clears a backlog quickly.
+// ---------------------------------------------------------------------
 
+export const DEFAULT_BATCH_PER_RUN = 8;
+
+function batchLimit(settings) {
+  const n = settingInt(settings, "sms_batch_per_run", DEFAULT_BATCH_PER_RUN);
+  return n > 0 ? n : DEFAULT_BATCH_PER_RUN;
+}
+
+// Sends the "you are ON again" SMS to donors flagged wake_sms_pending=1 (set
+// whenever a pause ends by itself, wherever that is noticed first: a search,
+// a profile page, or the cron). Each donor is CLAIMED first with a single
+// UPDATE ... RETURNING that clears the flag, so even if a request and the
+// cron (or two requests) run at the same moment, exactly one of them gets a
+// given donor and the SMS is never sent twice. Returns how many were sent.
+export async function sendPendingWakeSms(env, limit = 3) {
+  const settings = await getSettings(env.DB);
   const { results } = await env.DB
     .prepare(
-      `SELECT id, mobile FROM users
-       WHERE deleted = 0 AND is_donor = 1 AND eligibility_status = 'off'
-         AND last_donation_date IS NOT NULL
-         AND date(last_donation_date, '+' || ? || ' months') <= date('now')
-         AND eligibility_off_since IS NOT NULL
-         AND datetime(eligibility_off_since, '+' || ? || ' days') <= datetime('now')
-         AND (eligibility_reopen_note_sent_at IS NULL OR datetime(eligibility_reopen_note_sent_at, '+' || ? || ' days') <= datetime('now'))`
+      `UPDATE users SET wake_sms_pending = 0
+       WHERE id IN (SELECT id FROM users WHERE wake_sms_pending = 1 ORDER BY id LIMIT ?)
+       RETURNING id, mobile, is_donor, deleted, eligibility_status`
     )
-    .bind(waitMonths, delayDays, repeatDays)
+    .bind(limit)
     .all();
 
+  let sent = 0;
   for (const donor of results) {
-    // {state}/{toggle} come out as OFF/ON here: this donor is still OFF (this
-    // reminder never turns them on), which is exactly why those two
-    // variables exist - one text can be true for both this and the wake SMS.
+    // Only a donor who is still ON should hear "you are ON again".
+    if (!donor.is_donor || donor.deleted || donor.eligibility_status !== "on") continue;
+    if (settings.sms_enabled_eligibility_reopened === "0") continue;
     const msg = await renderSmsTemplate(env.DB, settings, "sms_eligibility_reopened", donor.mobile);
     const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_reopened");
-    // Timestamp is recorded regardless of send success/failure - a
-    // provider outage shouldn't cause a burst of retries every sweep
-    // tick; the next attempt naturally waits out the same repeat window.
-    await env.DB.prepare("UPDATE users SET eligibility_reopen_note_sent_at = datetime('now') WHERE id = ?").bind(donor.id).run();
     if (result.sent) {
+      sent++;
       await logActivity(env.DB, {
         category: "system",
-        actionText: `রক্তদানের এলিজিবিলিটি পুনরায় চালুর রিমাইন্ডার এসএমএস পাঠানো হয়েছে: ${donor.mobile}`,
+        actionText: `স্থগিত-শেষে এলিজিবিলিটি চালু হওয়ার নোটিফিকেশন এসএমএস পাঠানো হয়েছে: ${donor.mobile}`,
       });
     }
   }
+  return results.length;
 }
 
-// Trigger 2: donors whose 'snoozed' status just auto-expired (their
-// eligibility_snooze_until has passed). Unlike Trigger 1, this DOES flip
-// them to 'on' - a snooze was always meant to auto-resume (that's the
-// whole point of the temporary states: today_off/2h/6h/until_date), so
-// there's no "should we really turn this on" judgment call being made
-// here, just notifying them it happened. The reactive per-request wake in
-// seek.js's wakeSnoozedDonors() still runs too (so search results are
-// correct immediately rather than waiting for the next cron tick) - that
-// one deliberately stays silent (bulk UPDATE, no per-row loop, no SMS) so
-// a requester's search never triggers an SMS send as a side effect; THIS
-// sweep is what actually sends the notification, on its own schedule.
-export async function runEligibilitySnoozeWakeSweep(env) {
-  const settings = await getSettings(env.DB);
-  const { results } = await env.DB
+// Flips donors whose pause (snooze) has expired back to ON and flags them
+// for the "ON again" SMS. Safe to call from anywhere, any number of times.
+// Returns the number of donors that were flipped.
+export async function wakeExpiredSnoozes(db) {
+  const r = await db
     .prepare(
-      `SELECT id, mobile FROM users
-       WHERE deleted = 0 AND is_donor = 1 AND eligibility_status = 'snoozed'
-         AND eligibility_snooze_until IS NOT NULL AND eligibility_snooze_until <= datetime('now')`
+      `UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL,
+         eligibility_reminder_count = 0, wake_sms_pending = 1
+       WHERE is_donor = 1 AND eligibility_status = 'snoozed' AND eligibility_snooze_until IS NOT NULL
+         AND eligibility_snooze_until <= datetime('now')`
     )
-    .all();
+    .run();
+  return (r.meta && r.meta.changes) || 0;
+}
 
-  for (const donor of results) {
-    await env.DB
-      .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL WHERE id = ?")
-      .bind(donor.id)
-      .run();
-    if (settings.sms_enabled_eligibility_reopened !== "0") {
-      // The donor was switched ON just above, so {state} renders as ON here.
-      const msg = await renderSmsTemplate(env.DB, settings, "sms_eligibility_reopened", donor.mobile);
-      const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_reopened");
-      if (result.sent) {
-        await logActivity(env.DB, {
-          category: "system",
-          actionText: `স্থগিত-শেষে এলিজিবিলিটি চালু হওয়ার নোটিফিকেশন এসএমএস পাঠানো হয়েছে: ${donor.mobile}`,
-        });
-      }
+// Trigger 2: donors whose pause just expired. This DOES flip them to ON (a
+// pause always meant to auto-resume) and sends the "ON again" SMS. The
+// reactive wake in seek.js / profile.js flips them too (so search results
+// are right immediately) and now ALSO sends the SMS straight away in the
+// background; this sweep is the safety net that catches anything missed.
+export async function runEligibilitySnoozeWakeSweep(env, limit) {
+  const settings = await getSettings(env.DB);
+  await wakeExpiredSnoozes(env.DB);
+  return sendPendingWakeSms(env, limit || batchLimit(settings));
+}
+
+// Reminds an OFF donor that they can turn availability back on.
+//
+// Who is reminded (all must hold):
+//  - is_donor = 1 and eligibility_status = 'off' (a deliberate OFF, or a new
+//    donor who never turned ON; paused/snoozed donors wake up by themselves)
+//  - fewer than eligibility_reminder_max reminders sent in this OFF period
+//    (the count resets when the donor turns ON or deliberately turns OFF)
+//  - the clock has run: first reminder at (OFF time + first-delay days), then
+//    every eligibility_reopen_repeat_days. The OFF time is eligibility_off_since
+//    (stamped when someone becomes a donor or deliberately turns OFF); donors
+//    OFF from before this feature existed have none, so their clock starts at
+//    settings.eligibility_reminders_since (the first time this sweep ran).
+//  Known last donation date: older than the wait timeline (as before).
+//  Unknown last donation date: only while the admin switch
+//  sms_enabled_eligibility_unknown_date is on, and the clock never starts
+//  before the moment that switch was turned on.
+// Notification only: it never turns the donor ON.
+export async function runEligibilityReopenSweep(env, limit) {
+  const settings = await getSettings(env.DB);
+
+  // Self-healing activation stamp for donors with no recorded OFF time.
+  let activatedAt = settings.eligibility_reminders_since;
+  if (!activatedAt) {
+    activatedAt = nowIso();
+    await setSettings(env.DB, { eligibility_reminders_since: activatedAt });
+  }
+
+  const max = limit || batchLimit(settings);
+  const knownOn = settings.sms_enabled_eligibility_reopened !== "0";
+  const unknownOn = settings.sms_enabled_eligibility_unknown_date === "1";
+  let unknownSince = settings.eligibility_unknown_date_since;
+  if (unknownOn && !unknownSince) {
+    unknownSince = nowIso();
+    await setSettings(env.DB, { eligibility_unknown_date_since: unknownSince });
+  }
+  if (!knownOn && !unknownOn) return 0;
+
+  const waitMonths = parseInt(settings.eligibility_wait_months, 10) || 3;
+  const delayDays = parseInt(settings.eligibility_reopen_delay_days, 10) || 15;
+  const repeatDays = parseInt(settings.eligibility_reopen_repeat_days, 10) || 15;
+  const maxReminders = settingInt(settings, "eligibility_reminder_max", 3);
+  if (maxReminders <= 0) return 0;
+
+  let used = 0;
+
+  async function handle(rows, templateKey, typeKey, logText) {
+    for (const donor of rows) {
+      const msg = await renderSmsTemplate(env.DB, settings, templateKey, donor.mobile);
+      const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, typeKey);
+      used++;
+      // The timestamp is recorded whether or not the send worked, so a
+      // provider outage does not cause a retry burst every run; the next
+      // attempt waits out the repeat window. The reminder is only COUNTED
+      // when an SMS really went out.
+      await env.DB
+        .prepare("UPDATE users SET eligibility_reopen_note_sent_at = datetime('now'), eligibility_reminder_count = eligibility_reminder_count + ? WHERE id = ?")
+        .bind(result.sent ? 1 : 0, donor.id)
+        .run();
+      if (result.sent) await logActivity(env.DB, { category: "system", actionText: `${logText}: ${donor.mobile}` });
     }
   }
+
+  if (knownOn) {
+    const { results } = await env.DB
+      .prepare(
+        `SELECT id, mobile FROM users
+         WHERE deleted = 0 AND is_donor = 1 AND eligibility_status = 'off'
+           AND eligibility_reminder_count < ?
+           AND last_donation_date IS NOT NULL
+           AND date(last_donation_date, '+' || ? || ' months') <= date('now')
+           AND datetime(COALESCE(eligibility_off_since, ?), '+' || ? || ' days') <= datetime('now')
+           AND (eligibility_reopen_note_sent_at IS NULL OR datetime(eligibility_reopen_note_sent_at, '+' || ? || ' days') <= datetime('now'))
+         ORDER BY id LIMIT ?`
+      )
+      .bind(maxReminders, waitMonths, activatedAt, delayDays, repeatDays, max)
+      .all();
+    await handle(results, "sms_eligibility_reopened", "eligibility_reopened", "রক্তদানের এলিজিবিলিটি পুনরায় চালুর রিমাইন্ডার এসএমএস পাঠানো হয়েছে");
+  }
+
+  if (unknownOn && used < max) {
+    const { results } = await env.DB
+      .prepare(
+        `SELECT id, mobile FROM users
+         WHERE deleted = 0 AND is_donor = 1 AND eligibility_status = 'off'
+           AND eligibility_reminder_count < ?
+           AND last_donation_date IS NULL
+           AND datetime(MAX(COALESCE(eligibility_off_since, ?), ?), '+' || ? || ' days') <= datetime('now')
+           AND (eligibility_reopen_note_sent_at IS NULL OR datetime(eligibility_reopen_note_sent_at, '+' || ? || ' days') <= datetime('now'))
+         ORDER BY id LIMIT ?`
+      )
+      .bind(maxReminders, activatedAt, unknownSince, delayDays, repeatDays, max - used)
+      .all();
+    await handle(results, "sms_eligibility_unknown_date", "eligibility_unknown_date", "রক্তদানের তারিখ জানা না থাকা ডোনারের রিমাইন্ডার এসএমএস পাঠানো হয়েছে");
+  }
+  return used;
+}
+
+// One cron entry point for both eligibility SMS jobs, sharing one per-run
+// budget so a single invocation stays inside the Free plan's subrequest limit.
+export async function runEligibilitySweeps(env) {
+  const settings = await getSettings(env.DB);
+  const budget = batchLimit(settings);
+  const woke = await runEligibilitySnoozeWakeSweep(env, budget);
+  const left = budget - woke;
+  if (left > 0) await runEligibilityReopenSweep(env, left);
 }
