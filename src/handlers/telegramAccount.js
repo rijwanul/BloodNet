@@ -190,16 +190,34 @@ async function showProfile(env, bot, chatId, user) {
   const base = ((settings.profile_share_base_url || "").trim() || baseUrl(env)).replace(/\/+$/, "");
   const url = v.username ? `${base}/${v.username}` : null;
   const bn = (n) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d]);
-  const lines = [`${v.isDonor ? "🩸" : "👤"} ${v.name || "নাম নেই"}${v.isDonor && v.bloodGroup ? ` - রক্তের গ্রুপ ${v.bloodGroup}` : ""}`];
+  // Name and blood group each get their own line and emoji. No name: no name line
+  // (never a "no name" placeholder).
+  const lines = [];
+  const name = (v.name || "").trim();
+  if (name) lines.push(`👤 ${name}`);
+  if (v.isDonor && v.bloodGroup) lines.push(`🩸 রক্তের গ্রুপ: ${v.bloodGroup}`);
   if (v.isDonor && v.eligibilityLabel) lines.push(`${v.eligibilityLabel === "চালু আছে" ? "🟢" : v.eligibilityLabel === "বন্ধ" ? "🔴" : "😴"} ডোনেশন status: ${v.eligibilityLabel === "চালু আছে" ? "ON" : v.eligibilityLabel === "বন্ধ" ? "OFF" : v.eligibilityLabel}`);
   if (v.totalDonations !== null && v.totalDonations > 0) lines.push(`💉 মোট রক্তদান: ${bn(v.totalDonations)} বার`);
   if (v.lastDonationDate) lines.push(`📅 সর্বশেষ রক্তদান: ${bnDate(v.lastDonationDate)}`);
   if (v.locationName) lines.push(`📍 এলাকা: ${v.locationName}`);
   if (v.addressSummary) lines.push(`🏠 ঠিকানা: ${v.addressSummary}`);
   if (v.note) lines.push(`📝 নোট: ${v.note}`);
+  if (!lines.length) lines.push("🙂 প্রোফাইলে এখনো কোনো তথ্য নেই।");
   if (url) lines.push("", url);
   const text = lines.join("\n");
   await say(bot, chatId, text, url ? { reply_markup: { inline_keyboard: [[{ text: "🔗 ওপেন প্রোফাইল", url }]] } } : {});
+
+  // A new / half-empty profile: a SEPARATE message below (so the profile message above
+  // stays clean and forwardable) with buttons to finish the profile on the website.
+  const missing = [];
+  if (!name) missing.push("নাম");
+  if (!user.address_summary && !user.location_id) missing.push("ঠিকানা বা এলাকা");
+  if (missing.length) {
+    const site = baseUrl(env);
+    await say(bot, chatId, `✨ আপনার প্রোফাইলে এখনো কিছু তথ্য নেই (${missing.join(", ")})। ওয়েবসাইট থেকে যোগ করে নিন, তাহলে সবাই আপনাকে সহজে চিনবে! 😊`, {
+      reply_markup: { inline_keyboard: [[{ text: "✏️ প্রোফাইল এডিট", url: `${site}/profile/edit` }, { text: "🔐 প্রাইভেসি", url: `${site}/profile/privacy` }]] },
+    });
+  }
   return text;
 }
 
