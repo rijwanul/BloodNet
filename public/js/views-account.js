@@ -373,7 +373,7 @@ ViewsAccount.profile = async function (view) {
   view.innerHTML = "";
 
   const head = h("div", { class: "card donor-card" });
-  head.appendChild(h("img", { class: "donor-card__pic", src: profile.profilePicUrl || pickDefaultAvatar(), alt: "" }));
+  head.appendChild(avatarImg(profile, { class: "donor-card__pic" }));
   head.appendChild(h("div", { class: "donor-card__name" }, profile.name || profile.mobile));
   if (profile.isDonor) {
     const meta = profile.totalDonations > 0 ? `${profile.bloodGroup} (${toBnDigits(profile.totalDonations)} বার রক্তদান)` : (profile.bloodGroup || "");
@@ -945,7 +945,7 @@ ViewsAccount.profileEdit = async function (view) {
   view.appendChild(h("h2", {}, "এডিট প্রোফাইল"));
   const card = h("div", { class: "card stack" });
 
-  const picPreview = h("img", { class: "donor-card__pic", src: profile.profilePicUrl || pickDefaultAvatar(), alt: "", style: "margin:0 0 10px" });
+  const picPreview = avatarImg(profile, { class: "donor-card__pic", style: "margin:0 0 10px" });
   const picInput = h("input", { type: "file", accept: "image/*" });
   const picRemoveBtn = h("button", { type: "button", class: "btn-icon", title: "ছবি সরান", style: profile.profilePicUrl ? "" : "display:none" }, icon("trash-2", "small"));
   card.appendChild(h("div", { class: "center" }, [picPreview, picInput, picRemoveBtn]));
@@ -970,7 +970,7 @@ ViewsAccount.profileEdit = async function (view) {
     removePic = true;
     picBase64 = null;
     picInput.value = "";
-    picPreview.src = pickDefaultAvatar();
+    picPreview.src = pickDefaultAvatar(profile.id);
     picRemoveBtn.style.display = "none";
   };
 

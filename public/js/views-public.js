@@ -526,7 +526,7 @@ function renderDonorCard(box, donor, bloodGroup, alreadyCalled, opts = {}) {
   } else if (opts.prev) {
     card.appendChild(prevStatusLink(box, bloodGroup, opts.prev, { donor, alreadyCalled }));
   }
-  card.appendChild(h("img", { class: "donor-card__pic", src: donor.profilePicUrl || pickDefaultAvatar(), alt: "" }));
+  card.appendChild(avatarImg(donor, { class: "donor-card__pic" }));
   card.appendChild(h("div", { class: "donor-card__name" }, personLink(donor.name, donor.username)));
   const meta = donor.totalDonations > 0 ? `${donor.bloodGroup} (${toBnDigits(donor.totalDonations)} বার রক্তদান)` : donor.bloodGroup;
   card.appendChild(h("div", { class: "donor-card__meta" }, meta));
@@ -831,7 +831,7 @@ ViewsPublic.publicProfile = async function (view, slug) {
   const { profile } = await API.get(`/api/u/${encodeURIComponent(slug)}`);
   view.innerHTML = "";
   const card = h("div", { class: "card donor-card" });
-  card.appendChild(h("img", { class: "donor-card__pic", src: profile.profilePicUrl || pickDefaultAvatar(), alt: "" }));
+  card.appendChild(avatarImg(profile, { class: "donor-card__pic" }));
   card.appendChild(h("div", { class: "donor-card__name" }, profile.name || profile.username));
   if (profile.isDonor) {
     const meta = profile.totalDonations != null && profile.totalDonations > 0 ? `${profile.bloodGroup} (${toBnDigits(profile.totalDonations)} বার রক্তদান)` : profile.bloodGroup;

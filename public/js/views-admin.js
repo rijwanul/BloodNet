@@ -1260,7 +1260,7 @@ ViewsAdmin.siteSettings = async function (view) {
   // ---- default avatars ----
   const avatarCard = h("div", { class: "card stack" });
   avatarCard.appendChild(h("h3", {}, "ডিফল্ট এভাটার"));
-  avatarCard.appendChild(h("p", { class: "small muted" }, "প্রোফাইল ছবি ছাড়া ইউজারদের জন্য এলোমেলোভাবে একটি এভাটার ব্যবহৃত হবে। প্রতি লাইনে একটি ছবির URL দিন।"));
+  avatarCard.appendChild(h("p", { class: "small muted" }, "প্রোফাইল ছবি ছাড়া ইউজাররা এখান থেকে একটি করে এভাটার পাবেন - একই ইউজার সবসময় একই এভাটার দেখবেন। প্রতি লাইনে একটি ছবির URL দিন। ফাঁকা রাখলে picsum.photos থেকে প্রকৃতির ছবি ব্যবহৃত হবে।"));
   let avatars = [];
   try { avatars = JSON.parse(s.default_avatars_json || "[]"); } catch { avatars = []; }
   const avatarsField = h("textarea", { placeholder: "https://.../avatar1.png" });
