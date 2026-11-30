@@ -1139,7 +1139,7 @@ ViewsAccount.calls = async function (view) {
 // a social app): notifications, SMS preferences, settings.
 const MORE_ITEMS = [
   { href: "/notifications", icon: "bell", title: "নোটিফিকেশন", sub: "কল ও অন্যান্য আপডেটের তালিকা" },
-  { href: "/sms-preferences", icon: "message-square", title: "SMS পছন্দ", sub: "কোন কোন SMS পাবেন তা ঠিক করুন" },
+  { href: "/sms-preferences", icon: "message-square", title: "SMS প্রেফারেন্স", sub: "কোন কোন SMS পেতে চান তা চালু/বন্ধ করুন" },
   { href: "/settings", icon: "settings", title: "সেটিংস", sub: "পাসওয়ার্ড, ডোনার মোড ইত্যাদি" },
 ];
 
@@ -1195,14 +1195,14 @@ ViewsAccount.notifications = async function (view) {
 
 // -------------------------------------------------------------- SMS PREFERENCES
 ViewsAccount.smsPreferences = async function (view) {
-  moreSubpageHeader(view, "SMS পছন্দ");
+  moreSubpageHeader(view, "SMS প্রেফারেন্স");
   const msgs = await API.get("/api/me/messages");
   const sCard = h("div", { class: "card stack" });
   view.appendChild(sCard);
   const renderSms = (state) => {
     sCard.innerHTML = "";
     if (state.smsAllOff) {
-      sCard.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল SMS বন্ধ রেখেছেন। শুধু লগইনের OTP আসবে।"));
+      sCard.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল SMS বন্ধ রেখেছেন। আপনি শুধুমাত্র OTP সংক্রান্ত SMS পাবেন।"));
       const onBtn = h("button", { class: "btn btn-primary" }, "সকল এসএমএস চালু");
       onBtn.onclick = async () => {
         try { renderSms(await API.put("/api/me/messages", { smsAllOff: false })); toast("SMS আবার চালু করা হয়েছে"); } catch (e) { toast(e.message); }
@@ -1216,7 +1216,6 @@ ViewsAccount.smsPreferences = async function (view) {
         try { renderSms(await API.put("/api/me/messages", { smsAllOff: true })); toast("সকল SMS বন্ধ করা হয়েছে"); } catch (e) { toast(e.message); }
       };
       sCard.appendChild(offBtn);
-      sCard.appendChild(h("p", { class: "small muted" }, "কোন কোন SMS পেতে চান তা নিচে ঠিক করুন। লগইনের OTP সবসময় আসবে।"));
       state.sms.forEach((t) => {
         const row = h("div", { class: "toggle-row" });
         const cb = h("input", { type: "checkbox" }); cb.checked = t.enabled;
@@ -1230,6 +1229,8 @@ ViewsAccount.smsPreferences = async function (view) {
         sCard.appendChild(row);
       });
     }
+    // Footnote, below everything else (not beside a feature description).
+    sCard.appendChild(h("p", { class: "small muted footnote" }, "OTP SMS বন্ধ করা যাবে না।"));
   };
   renderSms(msgs);
 };
@@ -1245,14 +1246,14 @@ ViewsAccount.stopSms = async function (view) {
   const showDone = () => {
     box.innerHTML = "";
     const card = h("div", { class: "card stack" });
-    card.appendChild(h("div", { class: "banner banner-ok" }, "সফল হয়েছে। এখন থেকে আপনি আমাদের কাছ থেকে কোনো SMS পাবেন না। শুধু লগইনের OTP আসবে।"));
+    card.appendChild(h("div", { class: "banner banner-ok" }, "সফল হয়েছে। আপনি সকল SMS বন্ধ রেখেছেন। আপনি শুধুমাত্র OTP সংক্রান্ত SMS পাবেন।"));
     const onBtn = h("button", { class: "btn btn-outline" }, "আবার SMS চালু করুন");
     onBtn.onclick = async () => {
       try { await API.put("/api/me/messages", { smsAllOff: false }); toast("SMS আবার চালু করা হয়েছে"); card.remove(); box.appendChild(h("div", { class: "banner" }, "SMS আবার চালু করা হয়েছে।")); }
       catch (e) { toast(e.message); }
     };
     card.appendChild(onBtn);
-    card.appendChild(h("a", { href: "/sms-preferences", "data-link": "", class: "btn btn-outline" }, "SMS পছন্দ দেখুন"));
+    card.appendChild(h("a", { href: "/sms-preferences", "data-link": "", class: "btn btn-outline" }, "SMS প্রেফারেন্স দেখুন"));
     box.appendChild(card);
   };
   const stopNow = async () => {

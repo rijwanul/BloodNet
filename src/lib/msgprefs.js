@@ -12,14 +12,16 @@
 //   adminDefaultOn - whether a MISSING admin setting means enabled
 export const SMS_PREF_TYPES = [
   { key: "eligibility_change_by_call", typeKeys: ["eligibility_change_by_call"], adminKey: "sms_enabled_eligibility_change_by_call", adminDefaultOn: true,
-    label: "কলের ফলাফল", hint: "কেউ আপনাকে কল করে আপনার অবস্থা জানালে" },
+    label: "কল ষ্ট্যাটাস", hint: "কেউ আপনাকে কল করার পর ষ্ট্যাটাস এর মাধ্যমে আপনি রক্ত দিতে পারবেন কিনা জানালে।" },
   { key: "donation_reminder", typeKeys: ["donation_reminder"], adminKey: "sms_enabled_donation_reminder", adminDefaultOn: true,
     label: "রক্তদানের তথ্য আপডেট রিমাইন্ডার", hint: "কলে রক্ত দিতে পারবেন বলার ৪৮ ঘন্টা পরেও আপডেট না করলে" },
   { key: "eligibility_reopened", typeKeys: ["eligibility_reopened"], adminKey: "sms_enabled_eligibility_reopened", adminDefaultOn: true,
     label: "ON করার রিমাইন্ডার", hint: "সাময়িক বিরতি শেষ হলে, অথবা অনেকদিন OFF থাকলে" },
   { key: "eligibility_unknown_date", typeKeys: ["eligibility_unknown_date"], adminKey: "sms_enabled_eligibility_unknown_date", adminDefaultOn: false,
     label: "শেষ রক্তদানের তারিখ আপডেট রিমাইন্ডার", hint: "শেষ রক্তদানের তারিখ জানা না থাকলে" },
-  { key: "account_created", typeKeys: ["account_created_self", "account_created_import"], adminKey: null, adminDefaultOn: true,
+  // Not shown to users (their account already exists, so they can never get
+  // this SMS again). The master "all SMS off" switch still covers it.
+  { key: "account_created", typeKeys: ["account_created_self", "account_created_import"], adminKey: null, adminDefaultOn: true, hidden: true,
     label: "একাউন্ট তৈরির বার্তা", hint: "একাউন্ট খোলা হলে" },
   { key: "password_reset", typeKeys: ["password_reset"], adminKey: "sms_enabled_password_reset", adminDefaultOn: true,
     label: "পাসওয়ার্ড রিসেটের বার্তা", hint: "এডমিন পাসওয়ার্ড রিসেট করলে" },
@@ -52,6 +54,7 @@ export function smsBlockedByUser(prefsJson, typeKey) {
 export function visibleSmsTypes(settings, prefsJson) {
   const p = parsePrefs(prefsJson);
   return SMS_PREF_TYPES.filter((t) => {
+    if (t.hidden) return false;
     if (!t.adminKey) return true;
     const v = settings[t.adminKey];
     return v === undefined ? t.adminDefaultOn : v !== "0" && (t.adminDefaultOn || v === "1");
