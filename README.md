@@ -36,6 +36,18 @@ BloodNet is a Bengali-first, mobile-first web app that connects people who urgen
 
 It runs entirely on Cloudflare's edge (Workers, D1 and KV) with plain HTML, CSS and JavaScript. There is no build step and no server to maintain, and a small initiative fits comfortably inside Cloudflare's free tier.
 
+## What makes it different
+
+Many blood-donation sites are little more than a list of phone numbers. BloodNet is built around how arranging blood actually goes, for the person who needs it and for the donor:
+
+- **Donors stay in control.** A donor can switch availability on or off, or pause for a few hours, until tonight, or until a date they choose. After a donation the app waits out the recovery period and reminds them when they are eligible again.
+- **Every call teaches the system.** After calling, the person records what happened: no answer, can donate, can't donate and why. Donors who don't pick up move down the order, donors who can't donate are paused for a while, and everyone can see their own call history.
+- **Two ways to look for a donor.** Go through donors one at a time, or open a list (cards on a phone, a table on desktop) and spot who is nearby at a glance.
+- **Easy to share in a crisis.** A link like `/seek?bg=O+` opens with the blood group already chosen, and its chat preview shows how many eligible donors there are right now. An optional Telegram bot answers blood-group requests in groups with the current count and a link, and a donor can be reached on WhatsApp with a ready-made message.
+- **Real donor profiles.** Donors can claim a short personal link, keep their donation history, leave a note for people who call, and choose what others get to see.
+- **No dead ends.** When no donor is available, people are pointed to other resources (BloodBag, for example) instead of an empty page.
+- **Made to be reused.** One deployment can serve several domains or subdomains, each with its own name, logo and colors. Areas, texts, SMS messages and integrations are all set from the admin panel, and users can be imported and exported as CSV.
+
 ## Screenshots
 
 *All screenshots use made-up demo data.*
