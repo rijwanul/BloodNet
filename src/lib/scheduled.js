@@ -1,5 +1,5 @@
 import { getSettings, setSettings } from "./settings.js";
-import { sendNotificationSms, fillTemplate } from "./sms.js";
+import { sendNotificationSms, renderSmsTemplate } from "./sms.js";
 import { logActivity } from "./activity.js";
 
 // Finds donors who said "can_donate" on a call (pending_donation_prompt=1),
@@ -20,7 +20,7 @@ export async function runDonationReminderSweep(env) {
     .all();
 
   for (const donor of results) {
-    const msg = fillTemplate(settings.sms_donation_reminder, { siteTitle: settings.site_title || "BloodNet v2" }, settings);
+    const msg = await renderSmsTemplate(env.DB, settings, "sms_donation_reminder", donor.mobile);
     const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "donation_reminder");
     await env.DB.prepare("UPDATE users SET donation_reminder_sent = 1 WHERE id = ?").bind(donor.id).run();
     if (result.sent) {
@@ -121,7 +121,10 @@ export async function runEligibilityReopenSweep(env) {
     .all();
 
   for (const donor of results) {
-    const msg = fillTemplate(settings.sms_eligibility_reopened, { siteTitle: settings.site_title || "BloodNet v2" }, settings);
+    // {state}/{toggle} come out as OFF/ON here: this donor is still OFF (this
+    // reminder never turns them on), which is exactly why those two
+    // variables exist - one text can be true for both this and the wake SMS.
+    const msg = await renderSmsTemplate(env.DB, settings, "sms_eligibility_reopened", donor.mobile);
     const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_reopened");
     // Timestamp is recorded regardless of send success/failure - a
     // provider outage shouldn't cause a burst of retries every sweep
@@ -163,7 +166,8 @@ export async function runEligibilitySnoozeWakeSweep(env) {
       .bind(donor.id)
       .run();
     if (settings.sms_enabled_eligibility_reopened !== "0") {
-      const msg = fillTemplate(settings.sms_eligibility_reopened, { siteTitle: settings.site_title || "BloodNet v2" }, settings);
+      // The donor was switched ON just above, so {state} renders as ON here.
+      const msg = await renderSmsTemplate(env.DB, settings, "sms_eligibility_reopened", donor.mobile);
       const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_reopened");
       if (result.sent) {
         await logActivity(env.DB, {

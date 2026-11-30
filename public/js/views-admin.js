@@ -929,22 +929,41 @@ ViewsAdmin.smsSettings = async function (view) {
   });
   content.appendChild(toggleCard);
 
+  // ---- variables (the same set works in EVERY template below) ----
+  // Keep in sync with SMS_VARIABLES / buildSmsVars in src/lib/sms.js.
+  const SMS_VARIABLES = [
+    ["siteTitle", "সাইটের নাম। সবসময় মান থাকে।"],
+    ["state", "ডোনারের বর্তমান ডোনেশন status: ON অথবা OFF। যিনি ডোনার নন তাঁর জন্য ফাঁকা।"],
+    ["toggle", "state-এর উল্টো: state ON হলে OFF, OFF হলে ON। যেমন \"ডোনেশন status: {state}। {toggle} করতে ভিজিট-…\""],
+    ["otp", "OTP কোড। শুধু OTP মেসেজে মান থাকে, অন্য মেসেজে ফাঁকা।"],
+    ["password", "নতুন পাসওয়ার্ড। শুধু একাউন্ট তৈরি (ইম্পোর্ট) আর পাসওয়ার্ড রিসেট মেসেজে মান থাকে, অন্যগুলোতে ফাঁকা।"],
+    ["status", "কলের ষ্ট্যাটাস (যেমন \"রক্ত দিতে পারবেন\")। শুধু কলের কারণে এলিজিবিলিটি পরিবর্তন মেসেজে মান থাকে, অন্যগুলোতে ফাঁকা।"],
+  ];
+  const varsCard = h("div", { class: "card stack" });
+  varsCard.appendChild(h("h3", {}, "এসএমএসে ব্যবহারযোগ্য ভ্যারিয়েবল"));
+  varsCard.appendChild(h("p", { class: "small muted" }, "নিচের যেকোনো মেসেজে যেকোনো ভ্যারিয়েবল লেখা যায়। যে মেসেজে ভ্যারিয়েবলটির মান নেই, সেখানে সেটা ফাঁকা হয়ে যায় (কখনো {…} সহ দেখায় না)। বানান ভুল করলে (যেমন {stat}) সেটা হুবহু {stat} হয়েই যাবে, তাই টেস্ট এসএমএস পাঠিয়ে দেখে নিন।"));
+  SMS_VARIABLES.forEach(([name, desc]) => {
+    varsCard.appendChild(h("div", { class: "small" }, [h("b", {}, "{" + name + "}"), " - " + desc]));
+  });
+  content.appendChild(varsCard);
+
   // ---- templates ----
   const templatesCard = h("div", { class: "card stack" });
   const templates = [
-    ["sms_account_created_self", "একাউন্ট তৈরি (নিজে)", ["siteTitle"]],
-    ["sms_account_created_import", "একাউন্ট তৈরি (ইম্পোর্ট করা)", ["password"]],
-    ["sms_otp", "OTP মেসেজ", ["otp"]],
-    ["sms_password_reset_by_admin", "এডমিন কর্তৃক পাসওয়ার্ড রিসেট", ["password"]],
-    ["sms_eligibility_change_by_call", "কলের কারণে এলিজিবিলিটি পরিবর্তন", ["status"]],
-    ["sms_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার", ["siteTitle"]],
-    ["sms_eligibility_reopened", "এলিজিবিলিটি পুনরায় শুরু (মেয়াদ শেষ/স্থগিত থেকে চালু)", ["siteTitle"]],
+    ["sms_account_created_self", "একাউন্ট তৈরি (নিজে)"],
+    ["sms_account_created_import", "একাউন্ট তৈরি (ইম্পোর্ট করা)"],
+    ["sms_otp", "OTP মেসেজ"],
+    ["sms_password_reset_by_admin", "এডমিন কর্তৃক পাসওয়ার্ড রিসেট"],
+    ["sms_eligibility_change_by_call", "কলের কারণে এলিজিবিলিটি পরিবর্তন"],
+    ["sms_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার"],
+    ["sms_eligibility_reopened", "এলিজিবিলিটি পুনরায় শুরু (মেয়াদ শেষ/স্থগিত থেকে চালু, এবং নিজে বন্ধ রাখা ডোনারদের রিমাইন্ডার)"],
   ];
+  const varsHint = "ভ্যারিয়েবল (সব মেসেজে ব্যবহার করা যায়): " + SMS_VARIABLES.map(([name]) => "{" + name + "}").join(", ");
   const fields = {};
-  templates.forEach(([key, label, vars]) => {
+  templates.forEach(([key, label]) => {
     const f = h("textarea", {}); f.value = s[key] || "";
     fields[key] = f;
-    templatesCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), f, h("div", { class: "field-hint" }, `ভ্যারিয়েবল: ${vars.map((v) => "{" + v + "}").join(", ")}`)]));
+    templatesCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), f, h("div", { class: "field-hint" }, varsHint)]));
   });
   content.appendChild(templatesCard);
 

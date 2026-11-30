@@ -212,8 +212,8 @@ export async function handleUserCreate(request, env) {
     .bind(mobile, passwordHash, body.name || null, body.isDonor ? 1 : 0, isValidBloodGroup(body.bloodGroup) ? body.bloodGroup : null, mustChange, randomSlug.toLowerCase(), randomSlug, donorbdRegistered ? 1 : 0, nowIso(), nowIso())
     .run();
 
-  const { sendNotificationSms, fillTemplate } = await import("../lib/sms.js");
-  const msg = fillTemplate(settings.sms_account_created_import, { password }, settings);
+  const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
+  const msg = await renderSmsTemplate(env.DB, settings, "sms_account_created_import", mobile, { password });
   await sendNotificationSms(env.DB, settings, mobile, msg, "account_created_import");
 
   await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `নতুন ইউজার তৈরি করেছেন: ${mobile}` });
@@ -343,10 +343,11 @@ export async function handleUserBulkAction(request, env) {
     // Inform each affected account holder by SMS so a password reset never
     // happens silently from their point of view.
     const settings = await getSettings(env.DB);
-    const { sendNotificationSms, fillTemplate } = await import("../lib/sms.js");
+    const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
     const { results: targets } = await env.DB.prepare(`SELECT mobile FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
-    const msg = fillTemplate(settings.sms_password_reset_by_admin, { password: newPassword }, settings);
     for (const t of targets) {
+      // rendered per recipient: {state}/{toggle} depend on who receives it
+      const msg = await renderSmsTemplate(env.DB, settings, "sms_password_reset_by_admin", t.mobile, { password: newPassword });
       await sendNotificationSms(env.DB, settings, t.mobile, msg, "password_reset");
     }
   } else {
@@ -377,7 +378,7 @@ export async function handleUsersImport(request, env) {
   let created = 0;
   const errors = [];
   const settings = await getSettings(env.DB);
-  const { sendNotificationSms, fillTemplate } = await import("../lib/sms.js");
+  const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
   const baseUrl = new URL(request.url).origin;
 
   for (const row of rows) {
@@ -394,7 +395,7 @@ export async function handleUsersImport(request, env) {
       )
       .bind(mobile, passwordHash, row.name || null, isValidBloodGroup(row.bloodGroup) ? row.bloodGroup : null, row.isDonor === "1" || row.isDonor === "true" ? 1 : 0, requireChangeOnLogin ? 1 : 0, randomSlug.toLowerCase(), randomSlug, donorbdRegistered ? 1 : 0, nowIso(), nowIso())
       .run();
-    const msg = fillTemplate(settings.sms_account_created_import, { password }, settings);
+    const msg = await renderSmsTemplate(env.DB, settings, "sms_account_created_import", mobile, { password });
     await sendNotificationSms(env.DB, settings, mobile, msg, "account_created_import");
     created++;
   }
@@ -481,14 +482,18 @@ export async function handleSmsTest(request, env) {
   if (!SMS_TEMPLATE_KEYS.includes(body.templateKey)) return err("সঠিক টেমপ্লেট নির্বাচন করুন");
 
   const settings = await getSettings(env.DB);
-  const { sendNotificationSms, fillTemplate } = await import("../lib/sms.js");
+  const { sendNotificationSms, fillTemplate, buildSmsVars } = await import("../lib/sms.js");
+  // Sample values for the variables an event would normally supply; state and
+  // toggle come from the real recipient when they are a registered donor,
+  // otherwise a sample (ON / OFF) so the preview never shows them empty.
   const sample = {
-    siteTitle: settings.site_title || "Blood Network",
     password: "test1234",
     otp: "123456",
     status: "রক্ত দিতে পারবে না (দূরে আছেন)",
   };
-  const message = fillTemplate(settings[body.templateKey], sample, settings);
+  const vars = await buildSmsVars(env.DB, settings, mobile, sample);
+  if (!vars.state) { vars.state = "ON"; vars.toggle = "OFF"; }
+  const message = fillTemplate(settings[body.templateKey], vars, settings);
   // Test sends intentionally bypass the per-type on/off toggle (no typeKey
   // passed) so an admin can verify the gateway even while a category is
   // switched off for real traffic.

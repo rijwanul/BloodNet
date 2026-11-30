@@ -3,7 +3,7 @@ import { getSettings, settingInt } from "../lib/settings.js";
 import { getCurrentUser, publicUserFields } from "../lib/authctx.js";
 import { getLock, setLock, clearLock, findLockForDonor, checkAndBumpRateLimit } from "../lib/kvstore.js";
 import { logActivity } from "../lib/activity.js";
-import { sendNotificationSms, fillTemplate } from "../lib/sms.js";
+import { sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { statusLabel, CANNOT_REASON_LABELS_BN as CANNOT_REASON_LABELS } from "../lib/callLabels.js";
 
 export async function wakeSnoozedDonors(db) {
@@ -547,8 +547,12 @@ async function applyCallStatus(env, requester, donorId, callRowId, isCorrection,
   // "ষ্ট্যাটাস সংরক্ষণ করা হয়েছে" confirmation, since each round-trip to
   // D1/KV/the SMS provider was previously awaited in sequence.
   await Promise.all([
+    // The donor's eligibility was already updated above, so {state}/{toggle}
+    // in this SMS reflect the new (paused) availability.
     eligibilityChanged && settings.sms_enabled_eligibility_change_by_call !== "0"
-      ? sendNotificationSms(env.DB, settings, donor.mobile, fillTemplate(settings.sms_eligibility_change_by_call, { status: statusLabel(status, cannotReason) }, settings), "eligibility_change_by_call")
+      ? renderSmsTemplate(env.DB, settings, "sms_eligibility_change_by_call", donor.mobile, { status: statusLabel(status, cannotReason) }).then((msg) =>
+          sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_change_by_call")
+        )
       : Promise.resolve(),
     // Release the lock only for terminal outcomes; no_answer/not_picked_up frees it too (requester should move on).
     // Conditional on holding the lock: a late status update (e.g. from call
