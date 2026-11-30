@@ -344,17 +344,19 @@ export async function handleUserBulkAction(request, env) {
     // Inform each affected account holder by SMS so a password reset never
     // happens silently from their point of view.
     const settings = await getSettings(env.DB);
-    const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
-    const { results: targets } = await env.DB.prepare(`SELECT mobile, message_prefs FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
+    const { sendNotificationSmsBatch, fillTemplate, smsVarsFromRow } = await import("../lib/sms.js");
+    const { results: targets } = await env.DB.prepare(`SELECT id, mobile, message_prefs, is_donor, eligibility_status FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
     // People who switched off this SMS never get the new password by SMS, so
     // the admin is told how many to pass it to another way.
     const { smsBlockedByUser } = await import("../lib/msgprefs.js");
     smsOffCount = targets.filter((t) => smsBlockedByUser(t.message_prefs, "password_reset")).length;
-    for (const t of targets) {
-      // rendered per recipient: {state}/{toggle} depend on who receives it
-      const msg = await renderSmsTemplate(env.DB, settings, "sms_password_reset_by_admin", t.mobile, { password: newPassword });
-      await sendNotificationSms(env.DB, settings, t.mobile, msg, "password_reset");
-    }
+    // Rendered per recipient ({state}/{toggle} depend on who receives it) but
+    // sent in ONE gateway call.
+    const entries = targets.map((t) => ({
+      mobile: t.mobile,
+      message: fillTemplate(settings.sms_password_reset_by_admin, smsVarsFromRow(settings, t, { password: newPassword }), settings),
+    }));
+    await sendNotificationSmsBatch(env.DB, settings, entries, "password_reset", { rows: new Map(targets.map((t) => [t.mobile, t])) });
   } else {
     return err("Invalid action");
   }
@@ -383,8 +385,9 @@ export async function handleUsersImport(request, env) {
   let created = 0;
   const errors = [];
   const settings = await getSettings(env.DB);
-  const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
+  const { sendNotificationSmsBatch, fillTemplate, smsVarsFromRow } = await import("../lib/sms.js");
   const baseUrl = new URL(request.url).origin;
+  const welcomeSms = []; // sent together, in one gateway call, after the loop
 
   for (const row of rows) {
     const mobile = (row.mobile || "").trim();
@@ -400,10 +403,11 @@ export async function handleUsersImport(request, env) {
       )
       .bind(mobile, passwordHash, row.name || null, isValidBloodGroup(row.bloodGroup) ? row.bloodGroup : null, row.isDonor === "1" || row.isDonor === "true" ? 1 : 0, requireChangeOnLogin ? 1 : 0, randomSlug.toLowerCase(), randomSlug, donorbdRegistered ? 1 : 0, nowIso(), nowIso())
       .run();
-    const msg = await renderSmsTemplate(env.DB, settings, "sms_account_created_import", mobile, { password });
-    await sendNotificationSms(env.DB, settings, mobile, msg, "account_created_import");
+    const isDonorRow = row.isDonor === "1" || row.isDonor === "true";
+    welcomeSms.push({ mobile, message: fillTemplate(settings.sms_account_created_import, smsVarsFromRow(settings, { is_donor: isDonorRow ? 1 : 0, eligibility_status: "off" }, { password }), settings) });
     created++;
   }
+  await sendNotificationSmsBatch(env.DB, settings, welcomeSms, "account_created_import");
 
   await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `CSV ইম্পোর্ট: ${created} জন ইউজার তৈরি হয়েছে` });
   return ok({ created, errors });
@@ -446,6 +450,7 @@ export async function handleSmsSettingsGet(request, env) {
     sms_stop_notice: settings.sms_stop_notice,
     sms_stop_notice_threshold: settings.sms_stop_notice_threshold || "20",
     sms_enabled_stop_notice: settings.sms_enabled_stop_notice !== "0",
+    sms_enabled_promotional: settings.sms_enabled_promotional !== "0",
     otp_test_mode: settings.otp_test_mode === "1",
     manual_otp: settings.manual_otp,
     greensms_api_key: settings.greensms_api_key,
@@ -475,7 +480,7 @@ export async function handleSmsSettingsUpdate(request, env) {
   const patch = {};
   for (const k of allowed) if (typeof body[k] === "string") patch[k] = body[k];
   if (body.otp_test_mode !== undefined) patch.otp_test_mode = body.otp_test_mode ? "1" : "0";
-  for (const k of ["sms_enabled_account_created_self", "sms_enabled_account_created_import", "sms_enabled_otp", "sms_enabled_password_reset", "sms_enabled_eligibility_change_by_call", "sms_enabled_donation_reminder", "sms_enabled_eligibility_reopened", "sms_enabled_stop_notice"]) {
+  for (const k of ["sms_enabled_account_created_self", "sms_enabled_account_created_import", "sms_enabled_otp", "sms_enabled_password_reset", "sms_enabled_eligibility_change_by_call", "sms_enabled_donation_reminder", "sms_enabled_eligibility_reopened", "sms_enabled_stop_notice", "sms_enabled_promotional"]) {
     if (body[k] !== undefined) patch[k] = body[k] ? "1" : "0";
   }
   // The unknown-date reminder is OFF by default. Its clock starts the moment

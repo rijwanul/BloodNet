@@ -5,6 +5,7 @@
 export const PERMISSIONS = [
   { key: "manage_users", label: "ইউজার ম্যানেজমেন্ট (Add/Edit/Delete/Import/Export)" },
   { key: "manage_sms_settings", label: "এসএমএস সেটিংস" },
+  { key: "send_bulk_sms", label: "বাল্ক এসএমএস পাঠানো" },
   { key: "manage_site_apis", label: "সাইট এপিআই (ImgBB, GreenSMS, DonorBD)" },
   { key: "manage_locations", label: "লোকেশন লিস্ট" },
   { key: "manage_external_sources", label: "এক্সটার্নাল সোর্সেস" },

@@ -284,6 +284,7 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('sms_eligibility_unknown_date', '({siteTitle}) আপনার সর্বশেষ রক্তদানের তারিখ জানা নেই। আপডেট করে নিন, রক্তদানের জন্য প্রস্তুত থাকলে ON করুন।'),
   ('sms_enabled_eligibility_unknown_date', '0'),
   ('eligibility_unknown_date_since', ''),
+  ('sms_enabled_promotional', '1'),
   ('sms_stop_notice_threshold', '20'),
   ('sms_stop_notice', '(BN) সকল এসএমএস বন্ধ করতে ভিজিট- blood.iiuc.net/stop-sms'),
   ('sms_enabled_stop_notice', '1'),
