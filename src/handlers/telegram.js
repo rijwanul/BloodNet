@@ -133,21 +133,21 @@ async function checkAndSetCooldown(env, chatId, bloodGroup) {
 // ------------------------------------------------------------------ TEMPLATES (plan §4.2)
 
 function templateGroupText(group, count, timeStr) {
-  return `চট্টগ্রামে ${toBnDigits(count)} জন উপযুক্ত ${group} রক্তদাতা (${timeStr})`;
+  return `🩸 চট্টগ্রামে ${toBnDigits(count)} জন উপযুক্ত ${group} রক্তদাতা আছেন (${timeStr}) 😊`;
 }
 
 function templateSummaryText(counts, total, timeStr) {
   const breakdown = BLOOD_GROUPS.map((g) => `${g} (${counts[g] || 0})`).join(", ");
-  return `চট্টগ্রামে ${toBnDigits(total)} জন উপযুক্ত রক্তদাতা।\n${breakdown}\n[${timeStr}]`;
+  return `🩸 চট্টগ্রামে ${toBnDigits(total)} জন উপযুক্ত রক্তদাতা আছেন।\n${breakdown}\n⏰ [${timeStr}]`;
 }
 
 function templateZeroDonorIntro(group) {
-  return `দুঃখিত। বর্তমানে ${group} কোনো রক্তদাতা এভেইলেবল নেই। আপনি নিম্নোক্ত মাধ্যমসমূহে খোঁজ করতে পারেন-`;
+  return `😔 দুঃখিত। বর্তমানে ${group} কোনো রক্তদাতা এভেইলেবল নেই। আপনি নিম্নোক্ত মাধ্যমসমূহে খোঁজ করতে পারেন- 👇`;
 }
 
 // Placeholder wording per plan §4.4 - finalize with the product owner.
 function templateUsageHint() {
-  return 'রক্তের গ্রুপ বুঝতে পারিনি। উদাহরণ: /blood bp, /blood (সব গ্রুপের তথ্যের জন্য), অথবা "B+ লাগবে" লিখুন।';
+  return '🤔 রক্তের গ্রুপ বুঝতে পারিনি। উদাহরণ: /blood bp, /blood (সব গ্রুপের তথ্যের জন্য), অথবা "B+ লাগবে" লিখুন। 🩸';
 }
 
 // ------------------------------------------------------------------ ACTION BUILDERS
