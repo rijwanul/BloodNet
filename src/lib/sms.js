@@ -76,15 +76,20 @@ export const SMS_VARIABLES = ["siteTitle", "state", "toggle", "otp", "password",
 // state/toggle come from the recipient's CURRENT row, so callers should send
 // the SMS after they have updated the donor's eligibility.
 export async function buildSmsVars(db, settings, mobile, extra = {}) {
+  let row = null;
+  if (mobile) row = await db.prepare("SELECT is_donor, eligibility_status FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
+  return smsVarsFromRow(settings, row, extra);
+}
+
+// Same as buildSmsVars but from a user row the caller already has (needs
+// is_donor and eligibility_status), so batch senders need no extra query.
+export function smsVarsFromRow(settings, row, extra = {}) {
   let state = "";
   let toggle = "";
-  if (mobile) {
-    const row = await db.prepare("SELECT is_donor, eligibility_status FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
-    if (row && row.is_donor) {
-      const on = row.eligibility_status === "on";
-      state = on ? "ON" : "OFF";
-      toggle = on ? "OFF" : "ON";
-    }
+  if (row && row.is_donor) {
+    const on = row.eligibility_status === "on";
+    state = on ? "ON" : "OFF";
+    toggle = on ? "OFF" : "ON";
   }
   return { siteTitle: settings.site_title || "", state, toggle, otp: "", password: "", status: "", ...extra };
 }
@@ -158,6 +163,128 @@ async function checkAndBumpSmsLimit(db, settings, mobile, typeKey) {
   }
 
   return { allowed: true, isUserInitiated };
+}
+
+// ---------------------------------------------------------------------
+// Batch sending: many different messages in ONE call to the gateway
+// (POST https://api.bdbulksms.net/api.php?json with
+//  { token, smsdata: [{ to, message }, ...] } -> [{ to, status, statusmsg }, ...]).
+// Use this anywhere several SMS go out at once, instead of one request each:
+// the Cloudflare Free plan allows only ~50 subrequests per run.
+// ---------------------------------------------------------------------
+
+// 01XXXXXXXXX -> 8801XXXXXXXXX (the format the gateway documents).
+export function toGatewayNumber(mobile) {
+  const d = String(mobile).replace(/\D/g, "");
+  return d.startsWith("88") ? d : d.startsWith("0") ? "88" + d : "880" + d;
+}
+// "+8801749139144" (as the gateway echoes it) -> 01749139144
+export function fromGatewayNumber(to) {
+  const d = String(to).replace(/\D/g, "");
+  return d.length >= 11 ? "0" + d.slice(-10) : d;
+}
+
+// One gateway call for a whole list. Returns one { mobile, sent, statusmsg }
+// per ENTRY, in order. Throws only when the whole call failed (HTTP error,
+// unreadable reply); a bad individual number just comes back as sent:false.
+export async function sendBulkViaGreenSms(apiKey, entries) {
+  const res = await fetch("https://api.bdbulksms.net/api.php?json", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: apiKey, smsdata: entries.map((e) => ({ to: toGatewayNumber(e.mobile), message: e.message })) }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`SMS পাঠাতে ব্যর্থ (${res.status}): ${text}`);
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { throw new Error(`অজানা রেসপন্স: ${text}`); }
+  const arr = Array.isArray(parsed) ? parsed : [parsed];
+  const byNumber = new Map();
+  for (const r of arr) byNumber.set(fromGatewayNumber(r.to), r);
+  return entries.map((e) => {
+    const r = byNumber.get(e.mobile);
+    if (!r) return { mobile: e.mobile, sent: false, statusmsg: "গেটওয়ের রেসপন্সে এই নাম্বার নেই" };
+    return { mobile: e.mobile, sent: String(r.status || "").toUpperCase() === "SENT", statusmsg: r.statusmsg || r.status || "" };
+  });
+}
+
+// Adds 1 to sms_notification_count for these numbers (the "stop SMS notice"
+// counter), in chunks that respect D1's 100-parameter limit.
+async function bumpNotificationCounts(db, mobiles) {
+  for (let i = 0; i < mobiles.length; i += 90) {
+    const chunk = mobiles.slice(i, i + 90);
+    await db.prepare(`UPDATE users SET sms_notification_count = sms_notification_count + 1 WHERE mobile IN (${chunk.map(() => "?").join(",")})`).bind(...chunk).run();
+  }
+}
+
+// Batch version of sendNotificationSms. `entries` = [{ mobile, message }].
+// Applies the same rules per recipient (admin on/off for the type, the
+// person's own preferences, optionally the daily cap) and then sends everything
+// that is left in ONE gateway call. Returns { results: [{ mobile, sent, reason }], sentCount }.
+//   typeKey           - same meaning as for sendNotificationSms
+//   enforceDailyLimit - false for deliberate admin campaigns (promotional bulk)
+//   rows              - optional Map(mobile -> { id, message_prefs }) if the caller already loaded them
+export async function sendNotificationSmsBatch(db, settings, entries, typeKey = null, { enforceDailyLimit = true, rows = null, actor = null } = {}) {
+  const results = new Map();
+  const mark = (mobile, sent, reason) => results.set(mobile, { mobile, sent, reason });
+  if (!entries.length) return { results: [], sentCount: 0 };
+
+  if (typeKey && !settingBool(settings, `sms_enabled_${typeKey}`, true)) {
+    entries.forEach((e) => mark(e.mobile, false, "type_disabled"));
+    await logActivity(db, { category: "system", actionText: `SMS পাঠানো হয়নি (এডমিন কর্তৃক "${typeKey}" ধরনের এসএমএস বন্ধ রাখা হয়েছে): ${entries.length} জন` });
+    return { results: entries.map((e) => results.get(e.mobile)), sentCount: 0 };
+  }
+
+  // The person's own choices.
+  let prefRows = rows;
+  if (!prefRows) {
+    prefRows = new Map();
+    if (typeKey && typeKey !== "otp") {
+      const mobiles = entries.map((e) => e.mobile);
+      for (let i = 0; i < mobiles.length; i += 90) {
+        const chunk = mobiles.slice(i, i + 90);
+        const { results: found } = await db.prepare(`SELECT id, mobile, message_prefs FROM users WHERE deleted = 0 AND mobile IN (${chunk.map(() => "?").join(",")})`).bind(...chunk).all();
+        for (const r of found) prefRows.set(r.mobile, r);
+      }
+    }
+  }
+
+  const toSend = [];
+  for (const e of entries) {
+    const r = prefRows.get(e.mobile);
+    if (r && smsBlockedByUser(r.message_prefs, typeKey)) { mark(e.mobile, false, "user_opted_out"); continue; }
+    if (enforceDailyLimit) {
+      const lim = await checkAndBumpSmsLimit(db, settings, e.mobile, typeKey);
+      if (!lim.allowed) { mark(e.mobile, false, "over_limit"); continue; }
+    }
+    toSend.push(e);
+  }
+
+  if (toSend.length) {
+    const apiKey = settings.greensms_api_key;
+    if (!apiKey) {
+      toSend.forEach((e) => mark(e.mobile, false, "no_api_key"));
+      await logActivity(db, { category: "system", actionText: `SMS পাঠানো যায়নি (GreenSMS API Key সেট করা নেই): ${toSend.length} জন` });
+    } else {
+      try {
+        const out = await sendBulkViaGreenSms(apiKey, toSend);
+        out.forEach((o) => mark(o.mobile, o.sent, o.sent ? null : o.statusmsg));
+      } catch (e) {
+        const detail = String(e.message || e);
+        toSend.forEach((x) => mark(x.mobile, false, detail));
+      }
+    }
+  }
+
+  const list = entries.map((e) => results.get(e.mobile));
+  const sentMobiles = list.filter((r) => r.sent).map((r) => r.mobile);
+  if (sentMobiles.length && typeKey && typeKey !== "otp" && typeKey !== "stop_notice") await bumpNotificationCounts(db, sentMobiles);
+  const failed = list.filter((r) => !r.sent && r.reason !== "user_opted_out");
+  await logActivity(db, {
+    actorUser: actor,
+    category: actor ? "admin" : "system",
+    actionText: `ব্যাচ SMS${typeKey ? ` (${typeKey})` : ""}: ${sentMobiles.length} জনকে পাঠানো হয়েছে, ${list.filter((r) => r.reason === "user_opted_out").length} জন বন্ধ রেখেছেন, ${failed.length} জনকে যায়নি${failed.length ? " (" + failed.slice(0, 5).map((f) => `${f.mobile}: ${f.reason}`).join("; ") + (failed.length > 5 ? "…" : "") + ")" : ""}`,
+  });
+  return { results: list, sentCount: sentMobiles.length };
 }
 
 // Generic notification SMS (account created, password reset, etc).

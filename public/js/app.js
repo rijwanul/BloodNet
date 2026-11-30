@@ -21,6 +21,7 @@ const ROUTES = [
   { path: "/admin/external-sources", render: (p, v) => ViewsAdmin.externalSources(v) },
   { path: "/admin/activity-log", render: (p, v) => ViewsAdmin.activityLog(v) },
   { path: "/admin/sms", render: (p, v) => ViewsAdmin.smsSettings(v) },
+  { path: "/admin/bulk-sms", render: (p, v) => ViewsAdmin.bulkSms(v) },
   { path: "/admin/sms-analytics", render: (p, v) => ViewsAdmin.smsAnalytics(v) },
   { path: "/admin/site-apis", render: (p, v) => ViewsAdmin.siteApis(v) },
   { path: "/admin/site-settings", render: (p, v) => ViewsAdmin.siteSettings(v) },

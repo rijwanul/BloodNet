@@ -13,7 +13,7 @@ export async function handleMessagesGet(request, env) {
   const settings = await getSettings(env.DB);
   return ok({
     smsAllOff: parsePrefs(user.message_prefs).sms_all_off,
-    sms: visibleSmsTypes(settings, user.message_prefs),
+    sms: visibleSmsTypes(settings, user.message_prefs, user),
   });
 }
 
@@ -28,7 +28,7 @@ export async function handleMessagesUpdate(request, env) {
     await logActivity(env.DB, { actorUser: user, category: "settings", actionText: body.smsAllOff ? "সকল এসএমএস বন্ধ করেছেন" : "এসএমএস আবার চালু করেছেন" });
   }
   const settings = await getSettings(env.DB);
-  return ok({ smsAllOff: parsePrefs(next).sms_all_off, sms: visibleSmsTypes(settings, next) });
+  return ok({ smsAllOff: parsePrefs(next).sms_all_off, sms: visibleSmsTypes(settings, next, user) });
 }
 
 // ----------------------------------------------------------- notifications

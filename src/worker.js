@@ -3,6 +3,7 @@ import { normalizeBloodGroupParam } from "./lib/blood-group.js";
 import * as auth from "./handlers/auth.js";
 import * as seek from "./handlers/seek.js";
 import * as seeklist from "./handlers/seeklist.js";
+import * as bulksms from "./handlers/bulksms.js";
 import * as me from "./handlers/me.js";
 import * as donor from "./handlers/donor.js";
 import * as profile from "./handlers/profile.js";
@@ -359,6 +360,9 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/admin/activity-log/purge" && method === "POST") return admin.handleActivityLogPurge(request, env);
   if (path === "/api/admin/activity-log/auto-purge" && method === "GET") return admin.handleActivityLogPurgeScheduleGet(request, env);
   if (path === "/api/admin/activity-log/auto-purge" && method === "PUT") return admin.handleActivityLogPurgeScheduleUpdate(request, env);
+  if (path === "/api/admin/bulk-sms/preview" && method === "POST") return bulksms.handleBulkPreview(request, env);
+  if (path === "/api/admin/bulk-sms/ids" && method === "POST") return bulksms.handleBulkIds(request, env);
+  if (path === "/api/admin/bulk-sms/send" && method === "POST") return bulksms.handleBulkSend(request, env);
   if (path === "/api/admin/sms-analytics" && method === "GET") return admin.handleSmsAnalyticsGet(request, env);
   if (path === "/api/admin/sms-analytics/reset" && method === "POST") return admin.handleSmsAnalyticsReset(request, env);
   if (path === "/api/admin/sms-limit-override" && method === "POST") return admin.handleSmsLimitOverride(request, env);

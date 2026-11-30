@@ -1146,8 +1146,12 @@ const MORE_ITEMS = [
 ViewsAccount.more = async function (view) {
   view.innerHTML = "";
   view.appendChild(h("h2", {}, "অন্যান্য"));
+  // SMS preferences only appear when at least one SMS type applies to this
+  // person (e.g. a patient gets no call-status SMS).
+  let hasSmsPrefs = true;
+  try { hasSmsPrefs = (await API.get("/api/me/messages")).sms.length > 0; } catch { /* show it */ }
   const list = h("div", { class: "menu-list" });
-  MORE_ITEMS.forEach((it) => {
+  MORE_ITEMS.filter((it) => it.href !== "/sms-preferences" || hasSmsPrefs).forEach((it) => {
     list.appendChild(h("a", { href: it.href, "data-link": "", class: "menu-item" }, [
       h("span", { class: "menu-item__icon" }, icon(it.icon)),
       h("span", { class: "menu-item__text" }, [h("b", {}, it.title), h("span", { class: "small muted" }, it.sub)]),
@@ -1199,6 +1203,10 @@ ViewsAccount.smsPreferences = async function (view) {
   const msgs = await API.get("/api/me/messages");
   const sCard = h("div", { class: "card stack" });
   view.appendChild(sCard);
+  if (!msgs.sms.length) {
+    sCard.appendChild(h("p", { class: "muted" }, "আপনার জন্য কোনো SMS প্রেফারেন্স প্রযোজ্য নয়।"));
+    return;
+  }
   const renderSms = (state) => {
     sCard.innerHTML = "";
     if (state.smsAllOff) {
@@ -1321,6 +1329,13 @@ ViewsAccount.settings = async function (view) {
       } catch (e) { toast(e.message); }
     };
     view.appendChild(offCard);
+  } else {
+    // Donor mode is off: offer to turn it back on instead of hiding the card.
+    const onCard = h("div", { class: "card stack" });
+    onCard.appendChild(h("h3", {}, "ডোনার মোড"));
+    onCard.appendChild(h("p", { class: "small muted" }, "ডোনার মোড এখন বন্ধ আছে। চালু করলে আবার রক্তদাতা হিসেবে যুক্ত হতে পারবেন।"));
+    onCard.appendChild(h("a", { href: "/join", "data-link": "", class: "btn btn-accent" }, "ডোনার মোড চালু করুন"));
+    view.appendChild(onCard);
   }
 
   if ((APP.settings || {}).selfDeletionEnabled !== false) {

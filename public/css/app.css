@@ -293,6 +293,12 @@ th { color: var(--ink-soft); font-weight: 600; font-size: 0.8rem; text-transform
 .menu-item__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .menu-item__chev { color: var(--ink-soft); display: flex; }
 .back-link { display: inline-flex; align-items: center; gap: 2px; font-size: 0.9rem; color: var(--ink-soft); text-decoration: none; margin-bottom: 6px; }
+.bulk-count { font-size: 1.4rem; font-weight: 700; color: var(--primary); }
+.bulk-list { display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.bulk-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.bulk-row:last-child { border-bottom: none; }
+.bulk-row--off { opacity: 0.55; }
+.bulk-row__main { display: flex; flex-direction: column; min-width: 0; }
 .notif-list { display: flex; flex-direction: column; gap: 10px; }
 .notif-item { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .flash-highlight { animation: bn-flash 2s ease-out; }

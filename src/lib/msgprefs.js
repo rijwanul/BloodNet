@@ -5,19 +5,22 @@
 // A missing key means ON. The only SMS a user can never switch off is the
 // OTP (they asked for it themselves, and without it they cannot log in).
 
-// The SMS types a person can switch on/off, as shown on the More page.
+// The SMS types a person can switch on/off, as shown on the SMS preferences page.
+//   donorOnly - only people in donor mode ever receive this SMS, so only they
+//               are shown the row (patients get none of these)
+//   hidden    - never shown (the SMS can no longer happen to an existing user)
 //   key       - the preference key stored in message_prefs.sms
 //   typeKeys  - the sendNotificationSms type keys it covers
 //   adminKey  - the admin settings key; "0" there hides the row from users
 //   adminDefaultOn - whether a MISSING admin setting means enabled
 export const SMS_PREF_TYPES = [
   { key: "eligibility_change_by_call", typeKeys: ["eligibility_change_by_call"], adminKey: "sms_enabled_eligibility_change_by_call", adminDefaultOn: true,
-    label: "কল ষ্ট্যাটাস", hint: "কেউ আপনাকে কল করার পর ষ্ট্যাটাস এর মাধ্যমে আপনি রক্ত দিতে পারবেন কিনা জানালে।" },
-  { key: "donation_reminder", typeKeys: ["donation_reminder"], adminKey: "sms_enabled_donation_reminder", adminDefaultOn: true,
+    donorOnly: true, label: "কল ষ্ট্যাটাস", hint: "কেউ আপনাকে কল করার পর ষ্ট্যাটাস এর মাধ্যমে আপনি রক্ত দিতে পারবেন কিনা জানালে।" },
+  { key: "donation_reminder", typeKeys: ["donation_reminder"], adminKey: "sms_enabled_donation_reminder", adminDefaultOn: true, donorOnly: true,
     label: "রক্তদানের তথ্য আপডেট রিমাইন্ডার", hint: "কলে রক্ত দিতে পারবেন বলার ৪৮ ঘন্টা পরেও আপডেট না করলে" },
-  { key: "eligibility_reopened", typeKeys: ["eligibility_reopened"], adminKey: "sms_enabled_eligibility_reopened", adminDefaultOn: true,
+  { key: "eligibility_reopened", typeKeys: ["eligibility_reopened"], adminKey: "sms_enabled_eligibility_reopened", adminDefaultOn: true, donorOnly: true,
     label: "ON করার রিমাইন্ডার", hint: "সাময়িক বিরতি শেষ হলে, অথবা অনেকদিন OFF থাকলে" },
-  { key: "eligibility_unknown_date", typeKeys: ["eligibility_unknown_date"], adminKey: "sms_enabled_eligibility_unknown_date", adminDefaultOn: false,
+  { key: "eligibility_unknown_date", typeKeys: ["eligibility_unknown_date"], adminKey: "sms_enabled_eligibility_unknown_date", adminDefaultOn: false, donorOnly: true,
     label: "শেষ রক্তদানের তারিখ আপডেট রিমাইন্ডার", hint: "শেষ রক্তদানের তারিখ জানা না থাকলে" },
   // Not shown to users (their account already exists, so they can never get
   // this SMS again). The master "all SMS off" switch still covers it.
@@ -25,6 +28,8 @@ export const SMS_PREF_TYPES = [
     label: "একাউন্ট তৈরির বার্তা", hint: "একাউন্ট খোলা হলে" },
   { key: "password_reset", typeKeys: ["password_reset"], adminKey: "sms_enabled_password_reset", adminDefaultOn: true,
     label: "পাসওয়ার্ড রিসেটের বার্তা", hint: "এডমিন পাসওয়ার্ড রিসেট করলে" },
+  { key: "promotional", typeKeys: ["promotional"], adminKey: "sms_enabled_promotional", adminDefaultOn: true,
+    label: "প্রোমোশনাল এসএমএস", hint: "নতুন ক্যাম্পেইন, ঘোষণা বা অনুরোধ সংক্রান্ত SMS" },
 ];
 
 const PREF_KEY_BY_TYPE = {};
@@ -51,10 +56,13 @@ export function smsBlockedByUser(prefsJson, typeKey) {
 }
 
 // The admin-enabled rows a person may control, merged with their choices.
-export function visibleSmsTypes(settings, prefsJson) {
+// `user` ({ is_donor }) decides which rows apply to them: a patient is never
+// sent the donor-only SMS, so does not see those rows.
+export function visibleSmsTypes(settings, prefsJson, user = null) {
   const p = parsePrefs(prefsJson);
   return SMS_PREF_TYPES.filter((t) => {
     if (t.hidden) return false;
+    if (t.donorOnly && !(user && user.is_donor)) return false;
     if (!t.adminKey) return true;
     const v = settings[t.adminKey];
     return v === undefined ? t.adminDefaultOn : v !== "0" && (t.adminDefaultOn || v === "1");

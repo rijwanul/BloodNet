@@ -6,6 +6,7 @@ const ADMIN_NAV_ITEMS = [
   ["/admin/external-sources", "external-link", "এক্সটার্নাল সোর্সেস"],
   ["/admin/activity-log", "history", "এক্টিভিটি লগ"],
   ["/admin/sms", "message-square", "এসএমএস সেটিংস"],
+  ["/admin/bulk-sms", "send", "বাল্ক এসএমএস"],
   ["/admin/sms-analytics", "bar-chart-3", "এসএমএস এনালিটিক্স"],
   ["/admin/site-apis", "key", "সাইট এপিআই"],
   ["/admin/site-settings", "settings-2", "সাইট সেটিংস"],
@@ -943,6 +944,7 @@ ViewsAdmin.smsSettings = async function (view) {
     ["sms_enabled_eligibility_reopened", "ON করার রিমাইন্ডার (স্থগিত শেষ হয়ে ON হলে, অথবা OFF ডোনারকে)"],
     ["sms_enabled_eligibility_unknown_date", "রক্তদানের তারিখ জানা নেই এমন OFF ডোনারকে রিমাইন্ডার (ডিফল্ট বন্ধ)"],
     ["sms_enabled_stop_notice", "সকল এসএমএস বন্ধ করার লিংক সহ নোটিশ (নির্দিষ্ট সংখ্যক এসএমএসের পর)"],
+    ["sms_enabled_promotional", "প্রোমোশনাল এসএমএস (বাল্ক এসএমএস পাঠানো ও ইউজারের প্রেফারেন্সে দেখানো)"],
   ];
   const toggleChecks = {};
   TOGGLE_TYPES.forEach(([key, label]) => {
@@ -1087,6 +1089,162 @@ ViewsAdmin.smsAnalytics = async function (view) {
       ViewsAdmin.smsAnalytics(view);
     } catch (e) { toast(e.message); }
   };
+};
+
+// ------------------------------------------------------------- BULK SMS
+// Pick people with filters, see how many are selected, send one promotional
+// message. Sending is done here in chunks of 90 (one gateway call each) so a
+// big list never hits a single request's limits.
+ViewsAdmin.bulkSms = async function (view) {
+  const content = adminPage(view, "বাল্ক এসএমএস", "/admin/bulk-sms");
+  const CHUNK = 90;
+  const filters = { promo: "on", role: "all", bloodGroups: [], eligibility: [], locationId: "" };
+  const sel = { mode: "all", excluded: new Set(), included: new Set() };   // all = everyone matching minus excluded; ids = only the ones ticked
+  let info = { total: 0, optedOut: 0, sendable: 0, users: [], hasMore: false, promotionalEnabled: true };
+  let offset = 0;
+
+  // ---- filters
+  const fCard = h("div", { class: "card stack" });
+  fCard.appendChild(h("h3", {}, "কাদের পাঠাবেন"));
+  const select = (label, key, options) => {
+    const el = h("select", {}, options.map(([v, t]) => h("option", { value: v }, t)));
+    el.value = filters[key];
+    el.onchange = () => { filters[key] = el.value; reload(); };
+    fCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), el]));
+    return el;
+  };
+  select("প্রোমোশনাল SMS", "promo", [["on", "চালু আছে এমন ইউজার (ডিফল্ট)"], ["any", "সবাই (বন্ধ রাখা ইউজারদের তবুও পাঠানো হবে না)"]]);
+  select("ইউজারের ধরন", "role", [["all", "সবাই"], ["donor", "শুধু ডোনার"], ["nondonor", "ডোনার নন (রোগী/অনুরোধকারী)"]]);
+  const multi = (label, key, options, cols) => {
+    const grid = h("div", { class: "choice-grid", style: `grid-template-columns:repeat(${cols},1fr)` });
+    options.forEach(([v, t]) => {
+      const b = h("button", { type: "button" }, t);
+      b.onclick = () => {
+        const i = filters[key].indexOf(v);
+        if (i >= 0) filters[key].splice(i, 1); else filters[key].push(v);
+        b.classList.toggle("selected", i < 0);
+        reload();
+      };
+      grid.appendChild(b);
+    });
+    fCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), grid, h("div", { class: "field-hint" }, "কিছু নির্বাচন না করলে সব")]));
+  };
+  multi("রক্তের গ্রুপ", "bloodGroups", ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((g) => [g, g]), 4);
+  multi("এলিজিবিলিটি (ডোনারদের)", "eligibility", [["on", "ON"], ["snoozed", "সাময়িক বন্ধ"], ["off", "OFF"]], 3);
+  const locSelect = h("select", {}, [h("option", { value: "" }, "সব এলাকা")]);
+  locSelect.onchange = () => { filters.locationId = locSelect.value; reload(); };
+  fCard.appendChild(h("div", { class: "field" }, [h("label", {}, "এলাকা (এর অধীনের এলাকাসহ)"), locSelect]));
+  content.appendChild(fCard);
+  API.get("/api/locations").then(({ locations }) => {
+    locations.filter((l) => !l.parent_id).forEach((p) => {
+      locSelect.appendChild(h("option", { value: p.id }, p.name));
+      locations.filter((c) => c.parent_id === p.id).forEach((c) => locSelect.appendChild(h("option", { value: c.id }, "   - " + c.name)));
+    });
+  }).catch(() => {});
+
+  // ---- selected count + list
+  const sCard = h("div", { class: "card stack" });
+  const countBig = h("div", { class: "bulk-count" });
+  const countNote = h("div", { class: "small muted" });
+  const toolbar = h("div", { class: "row" });
+  const allBtn = h("button", { type: "button", class: "btn btn-outline btn-sm" }, "সবাইকে নির্বাচন");
+  const noneBtn = h("button", { type: "button", class: "btn btn-outline btn-sm" }, "কাউকে নয়");
+  toolbar.appendChild(allBtn); toolbar.appendChild(noneBtn);
+  const listBox = h("div", { class: "bulk-list" });
+  const moreBtn = h("button", { type: "button", class: "btn btn-outline btn-sm" }, "আরও দেখুন");
+  sCard.appendChild(countBig); sCard.appendChild(countNote); sCard.appendChild(toolbar); sCard.appendChild(listBox); sCard.appendChild(moreBtn);
+  content.appendChild(sCard);
+
+  const selectedCount = () => (sel.mode === "all" ? info.sendable - sel.excluded.size : sel.included.size);
+  const isChecked = (u) => !u.optedOut && (sel.mode === "all" ? !sel.excluded.has(u.id) : sel.included.has(u.id));
+  const refreshCount = () => {
+    countBig.textContent = `নির্বাচিত: ${toBnDigits(selectedCount())} জন`;
+    countNote.textContent = `ফিল্টারে মিলেছে ${toBnDigits(info.total)} জন` + (info.optedOut ? `, তাঁদের মধ্যে ${toBnDigits(info.optedOut)} জন প্রোমোশনাল SMS বন্ধ রেখেছেন (তাঁদের পাঠানো হবে না)` : "");
+    sendBtn.disabled = busy || selectedCount() <= 0 || !msgBox.value.trim() || !info.promotionalEnabled;
+  };
+  const addRows = (users) => users.forEach((u) => {
+    const cb = h("input", { type: "checkbox" }); cb.checked = isChecked(u); cb.disabled = u.optedOut;
+    cb.onchange = () => {
+      if (sel.mode === "all") { if (cb.checked) sel.excluded.delete(u.id); else sel.excluded.add(u.id); }
+      else if (cb.checked) sel.included.add(u.id); else sel.included.delete(u.id);
+      refreshCount();
+    };
+    const elig = u.eligibility ? { on: "ON", snoozed: "সাময়িক বন্ধ", off: "OFF" }[u.eligibility] : "ডোনার নন";
+    listBox.appendChild(h("label", { class: "bulk-row" + (u.optedOut ? " bulk-row--off" : "") }, [
+      cb,
+      h("span", { class: "bulk-row__main" }, [h("b", {}, u.name || "নাম নেই"), h("span", { class: "small muted" }, `${u.mobileMasked}${u.bloodGroup ? " · " + u.bloodGroup : ""} · ${elig}${u.optedOut ? " · SMS বন্ধ রেখেছেন" : ""}`)]),
+    ]));
+  });
+  const reload = async () => {
+    offset = 0; sel.mode = "all"; sel.excluded = new Set(); sel.included = new Set();
+    try {
+      info = await API.post("/api/admin/bulk-sms/preview", { filters, offset: 0 });
+    } catch (e) { toast(e.message); return; }
+    listBox.innerHTML = ""; addRows(info.users);
+    moreBtn.style.display = info.hasMore ? "" : "none";
+    promoWarn.style.display = info.promotionalEnabled ? "none" : "";
+    refreshCount();
+  };
+  moreBtn.onclick = async () => {
+    offset += 50;
+    try { const r = await API.post("/api/admin/bulk-sms/preview", { filters, offset }); addRows(r.users); moreBtn.style.display = r.hasMore ? "" : "none"; } catch (e) { toast(e.message); }
+  };
+  allBtn.onclick = () => { sel.mode = "all"; sel.excluded = new Set(); listBox.innerHTML = ""; addRows(info.users); refreshCount(); };
+  noneBtn.onclick = () => { sel.mode = "ids"; sel.included = new Set(); [...listBox.querySelectorAll("input")].forEach((c) => (c.checked = false)); refreshCount(); };
+
+  // ---- message + send
+  const mCard = h("div", { class: "card stack" });
+  mCard.appendChild(h("h3", {}, "মেসেজ"));
+  const promoWarn = h("div", { class: "banner banner-error", style: "display:none" }, "প্রোমোশনাল এসএমএস এসএমএস সেটিংসে বন্ধ করা আছে, তাই পাঠানো যাবে না।");
+  mCard.appendChild(promoWarn);
+  const msgBox = h("textarea", { rows: "5", maxlength: "600", placeholder: "এখানে মেসেজ লিখুন" });
+  const msgInfo = h("div", { class: "field-hint" });
+  mCard.appendChild(h("div", { class: "field" }, [msgBox, msgInfo, h("div", { class: "field-hint" }, "{siteTitle} লিখলে সাইটের নাম বসে যাবে। সবার কাছে একই মেসেজ যাবে।")]));
+  const updMsgInfo = () => {
+    const n = msgBox.value.length;
+    const unicode = /[^\x00-\x7F]/.test(msgBox.value);
+    const per = unicode ? 70 : 160;
+    msgInfo.textContent = `${toBnDigits(n)} অক্ষর, প্রায় ${toBnDigits(Math.max(1, Math.ceil(n / per)))}টি SMS (প্রতিজনের জন্য)`;
+  };
+  msgBox.oninput = () => { updMsgInfo(); refreshCount(); };
+  updMsgInfo();
+  const sendBtn = h("button", { class: "btn btn-primary" }, [icon("send", "small"), " SMS পাঠান"]);
+  const stopBtn = h("button", { class: "btn btn-outline", style: "display:none" }, "বন্ধ করুন");
+  const progress = h("div", { class: "small" });
+  const result = h("div", { class: "stack" });
+  mCard.appendChild(sendBtn); mCard.appendChild(stopBtn); mCard.appendChild(progress); mCard.appendChild(result);
+  content.appendChild(mCard);
+
+  let busy = false, cancel = false;
+  stopBtn.onclick = () => { cancel = true; stopBtn.disabled = true; };
+  sendBtn.onclick = async () => {
+    const n = selectedCount();
+    const yes = await confirmModal(`${toBnDigits(n)} জনকে এই SMS পাঠানো হবে। নিশ্চিত?`, { title: "বাল্ক এসএমএস", confirmLabel: "হ্যাঁ, পাঠান", cancelLabel: "না" });
+    if (!yes) return;
+    busy = true; cancel = false; sendBtn.disabled = true; stopBtn.style.display = ""; stopBtn.disabled = false; result.innerHTML = "";
+    let ids;
+    try {
+      if (sel.mode === "all") ids = (await API.post("/api/admin/bulk-sms/ids", { filters })).ids.filter((id) => !sel.excluded.has(id));
+      else ids = [...sel.included];
+    } catch (e) { toast(e.message); busy = false; stopBtn.style.display = "none"; refreshCount(); return; }
+    const total = { sent: 0, optedOut: 0, failed: 0, done: 0, errors: [] };
+    for (let i = 0; i < ids.length && !cancel; i += CHUNK) {
+      try {
+        const r = await API.post("/api/admin/bulk-sms/send", { ids: ids.slice(i, i + CHUNK), message: msgBox.value });
+        total.sent += r.sent; total.optedOut += r.optedOut; total.failed += r.failed; total.errors.push(...r.errors);
+      } catch (e) { total.errors.push(e.message); total.failed += Math.min(CHUNK, ids.length - i); }
+      total.done = Math.min(ids.length, i + CHUNK);
+      progress.textContent = `${toBnDigits(total.done)}/${toBnDigits(ids.length)} জনের প্রক্রিয়া শেষ…`;
+    }
+    busy = false; stopBtn.style.display = "none"; progress.textContent = "";
+    const card = h("div", { class: "banner " + (total.failed ? "banner-error" : "banner-ok") },
+      `${cancel ? "বন্ধ করা হয়েছে। " : "সম্পন্ন। "}পাঠানো হয়েছে ${toBnDigits(total.sent)} জনকে` + (total.optedOut ? `, বন্ধ রেখেছেন ${toBnDigits(total.optedOut)} জন` : "") + (total.failed ? `, যায়নি ${toBnDigits(total.failed)} জনকে` : "") + "।");
+    result.appendChild(card);
+    if (total.errors.length) result.appendChild(h("div", { class: "small muted" }, total.errors.slice(0, 8).join(" | ")));
+    refreshCount();
+  };
+
+  await reload();
 };
 
 ViewsAdmin.siteApis = async function (view) {
