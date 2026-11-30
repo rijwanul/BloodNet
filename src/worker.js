@@ -3,6 +3,7 @@ import { normalizeBloodGroupParam } from "./lib/blood-group.js";
 import * as auth from "./handlers/auth.js";
 import * as seek from "./handlers/seek.js";
 import * as seeklist from "./handlers/seeklist.js";
+import * as me from "./handlers/me.js";
 import * as donor from "./handlers/donor.js";
 import * as profile from "./handlers/profile.js";
 import * as calls from "./handlers/calls.js";
@@ -10,7 +11,7 @@ import * as admin from "./handlers/admin.js";
 import * as telegram from "./handlers/telegram.js";
 import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
-import { runDonationReminderSweep, runActivityLogAutoPurge, runSmsDailyReset, runEligibilitySweeps } from "./lib/scheduled.js";
+import { runActivityLogAutoPurge, runSmsDailyReset, runEligibilitySweeps } from "./lib/scheduled.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -52,7 +53,6 @@ export default {
   // donation 48h later, and haven't already been reminded - then sends the
   // configurable reminder SMS (see lib/scheduled.js).
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runDonationReminderSweep(env));
     ctx.waitUntil(runActivityLogAutoPurge(env));
     ctx.waitUntil(runSmsDailyReset(env));
     ctx.waitUntil(runEligibilitySweeps(env));
@@ -273,6 +273,11 @@ async function routeApi(request, env, path, ctx) {
   // ---- DONOR self-service (আমার অবস্থা) ----
   if (path === "/api/donor/status" && method === "GET") return donor.handleDonorStatus(request, env);
   if (path === "/api/donor/dismiss-eligibility-note" && method === "POST") return donor.handleDismissEligibilityNote(request, env);
+  if (path === "/api/me/messages" && method === "GET") return me.handleMessagesGet(request, env);
+  if (path === "/api/me/messages" && method === "PUT") return me.handleMessagesUpdate(request, env);
+  if (path === "/api/notifications" && method === "GET") return me.handleNotificationsList(request, env);
+  if (path === "/api/notifications/clear" && method === "POST") return me.handleNotificationsClear(request, env);
+  if (seg[1] === "notifications" && seg[2] === "dismiss" && seg[3] && method === "POST") return me.handleNotificationDismiss(request, env, parseInt(seg[3], 10));
   if (path === "/api/donor/dismiss-date-chip" && method === "POST") return donor.handleDismissDateChip(request, env);
   if (path === "/api/donor/eligibility" && method === "POST") return donor.handleDonorEligibility(request, env);
   if (path === "/api/donor/dismiss-donation-prompt" && method === "POST") return donor.handleDonorDismissDonationPrompt(request, env);

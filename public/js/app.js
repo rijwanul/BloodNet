@@ -12,6 +12,8 @@ const ROUTES = [
   { path: "/profile/privacy", render: (p, v) => ViewsAccount.profilePrivacy(v) },
   { path: "/calls", render: (p, v) => ViewsAccount.calls(v) },
   { path: "/settings", render: (p, v) => ViewsAccount.settings(v) },
+  { path: "/more", render: (p, v) => ViewsAccount.more(v) },
+  { path: "/stop-sms", render: (p, v) => ViewsAccount.stopSms(v) },
   { path: "/admin", render: (p, v) => ViewsAdmin.dashboard(v) },
   { path: "/admin/users", render: (p, v) => ViewsAdmin.users(v) },
   { path: "/admin/external-sources", render: (p, v) => ViewsAdmin.externalSources(v) },
@@ -118,11 +120,12 @@ function renderBottomNav(activePath) {
   items.push(["/seek", "search", "রক্ত দরকার"]);
   items.push([profileHref, "user", "প্রোফাইল"]);
   items.push(["/calls", "phone-call", "কল হিষ্ট্রি"]);
-  items.push(["/settings", "settings", "সেটিংস"]);
+  items.push(["/more", "layout-grid", "অন্যান্য"]);
 
   items.forEach(([path, iconName, label]) => {
     const isActive = path === profileHref
       ? (activePath === "/profile" || activePath === profileHref)
+      : path === "/more" ? (activePath === "/more" || activePath === "/settings")
       : activePath === path;
     const a = h("a", { href: path, "data-link": "", title: label }, [icon(iconName), h("span", {}, label)]);
     if (isActive) a.classList.add("active");
@@ -183,7 +186,7 @@ async function route() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
 
   // Gate donor-only / admin-only routes.
-  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings"].includes(path) && !APP.user) {
+  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/more"].includes(path) && !APP.user) {
     return navigate("/login");
   }
   if (path.startsWith("/admin") && !(APP.user && (APP.user.isAdmin || APP.user.isRootAdmin))) {

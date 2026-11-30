@@ -20,6 +20,14 @@ export async function handleDonorStatus(request, env) {
     lastEligibilityChangeNote: user.last_eligibility_change_note,
     pendingDonationPrompt: !!user.pending_donation_prompt,
     dateChipVisible: dateChipVisible(user),
+    // Undismissed in-app notifications for the home stack. Call outcomes are
+    // left out: they already have their own banner (lastEligibilityChangeNote).
+    notifications: (
+      await env.DB
+        .prepare("SELECT id, kind, text, created_at FROM notifications WHERE user_id = ? AND dismissed_at IS NULL AND kind != 'call_outcome' ORDER BY id DESC LIMIT 10")
+        .bind(user.id)
+        .all()
+    ).results,
   });
 }
 

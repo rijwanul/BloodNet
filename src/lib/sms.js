@@ -1,5 +1,6 @@
 import { logActivity } from "./activity.js";
 import { settingBool, settingInt } from "./settings.js";
+import { smsBlockedByUser } from "./msgprefs.js";
 
 // Which SMS types count as "user-initiated" (the recipient's own action
 // triggered it - they typed their number and asked for something) vs
@@ -132,17 +133,25 @@ async function checkAndBumpSmsLimit(db, settings, mobile, typeKey) {
   }
 
   const otherCol = isUserInitiated ? "sms_system_count" : "sms_user_initiated_count";
+  // One statement bumps the counter and returns the new totals (fewer D1
+  // queries per SMS, which matters for the Free plan's per-run limit).
+  let fresh;
   if (user.sms_count_date !== today) {
     // Date rolled over - reset BOTH counters together so they stay in sync
     // with sms_count_date, not just the one being incremented.
-    await db.prepare(`UPDATE users SET ${countCol} = 1, ${otherCol} = 0, sms_count_date = ? WHERE id = ?`).bind(today, user.id).run();
+    fresh = await db
+      .prepare(`UPDATE users SET ${countCol} = 1, ${otherCol} = 0, sms_count_date = ? WHERE id = ? RETURNING sms_user_initiated_count, sms_system_count, sms_highest_daily_count`)
+      .bind(today, user.id)
+      .first();
   } else {
-    await db.prepare(`UPDATE users SET ${countCol} = ${countCol} + 1 WHERE id = ?`).bind(user.id).run();
+    fresh = await db
+      .prepare(`UPDATE users SET ${countCol} = ${countCol} + 1 WHERE id = ? RETURNING sms_user_initiated_count, sms_system_count, sms_highest_daily_count`)
+      .bind(user.id)
+      .first();
   }
 
   // Highest-daily-count tracking: today's combined (user-initiated +
   // system) total, compared against this number's all-time record.
-  const fresh = await db.prepare("SELECT sms_user_initiated_count, sms_system_count, sms_highest_daily_count FROM users WHERE id = ?").bind(user.id).first();
   const total = fresh.sms_user_initiated_count + fresh.sms_system_count;
   if (total > fresh.sms_highest_daily_count) {
     await db.prepare("UPDATE users SET sms_highest_daily_count = ?, sms_highest_daily_date = ? WHERE id = ?").bind(total, today, user.id).run();
@@ -165,6 +174,18 @@ export async function sendNotificationSms(db, settings, mobile, message, typeKey
       actionText: `SMS পাঠানো হয়নি (এডমিন কর্তৃক "${typeKey}" ধরনের এসএমএস বন্ধ রাখা হয়েছে): ${mobile}`,
     });
     return { sent: false, reason: "type_disabled" };
+  }
+
+  // The recipient's own choice. Checked before the daily cap, so an SMS the
+  // person turned off is skipped silently: it does not use up any of their
+  // daily limit and is not logged as a send. Test sends (no typeKey) and OTP
+  // are never blocked.
+  let recipient = null;
+  if (typeKey && typeKey !== "otp") {
+    recipient = await db.prepare("SELECT id, message_prefs FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
+    if (recipient && smsBlockedByUser(recipient.message_prefs, typeKey)) {
+      return { sent: false, reason: "user_opted_out" };
+    }
   }
 
   // Daily SMS cap - checked BEFORE actually sending, so a number that's
@@ -193,6 +214,7 @@ export async function sendNotificationSms(db, settings, mobile, message, typeKey
       category: "system",
       actionText: `SMS পাঠানো হয়েছে${typeKey ? ` (${typeKey})` : ""}: ${mobile}`,
     });
+    if (recipient && typeKey !== "stop_notice") await countSmsAndMaybeSendStopNotice(db, settings, mobile, recipient.id);
     return { sent: true, raw: result.raw };
   } catch (e) {
     const detail = String(e.message || e);
@@ -202,6 +224,25 @@ export async function sendNotificationSms(db, settings, mobile, message, typeKey
     });
     return { sent: false, reason: detail };
   }
+}
+
+// Counts one more SMS for this person (everything except OTP and the stop
+// notice itself). Every X SMS (admin setting, default 20) they also get ONE
+// extra SMS telling them how to stop all SMS. The notice is not counted, and
+// it is only marked as sent when it really went out, so if the daily limit
+// blocks it, it is simply tried again with the next SMS.
+async function countSmsAndMaybeSendStopNotice(db, settings, mobile, userId) {
+  const row = await db
+    .prepare("UPDATE users SET sms_notification_count = sms_notification_count + 1 WHERE id = ? RETURNING sms_notification_count AS total, sms_notice_last_total AS last_total")
+    .bind(userId)
+    .first();
+  const threshold = settingInt(settings, "sms_stop_notice_threshold", 20);
+  if (!row || threshold <= 0 || !settings.sms_stop_notice) return;
+  if (!settingBool(settings, "sms_enabled_stop_notice", true)) return;
+  if (row.total - row.last_total < threshold) return;
+  const msg = await renderSmsTemplate(db, settings, "sms_stop_notice", mobile);
+  const r = await sendNotificationSms(db, settings, mobile, msg, "stop_notice");
+  if (r.sent) await db.prepare("UPDATE users SET sms_notice_last_total = ? WHERE id = ?").bind(row.total, userId).run();
 }
 
 // OTP-specific send flow implementing the admin-configurable behaviour:

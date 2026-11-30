@@ -20,6 +20,7 @@
 //  - Locked donors are simply left out of the list (never shown greyed out):
 //    that would reveal which donors are being called right now.
 import { ok, err, readJson, isValidBloodGroup, nowIso, maskMobile } from "../lib/util.js";
+import { addCallAlert } from "../lib/notifications.js";
 import { getSettings, settingInt, settingBool } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { getLock, setLock, clearLock, bumpWindowCounter } from "../lib/kvstore.js";
@@ -364,6 +365,7 @@ export async function handleSeekListClaim(request, env, ctx) {
       .run(),
     env.DB.prepare("UPDATE users SET total_calls_made = total_calls_made + 1 WHERE id = ?").bind(requester.id).run(),
     env.DB.prepare("UPDATE users SET total_calls_received = total_calls_received + 1 WHERE id = ?").bind(donorId).run(),
+    addCallAlert(env.DB, settings, requester, donorId),
   ]);
   track(ctx, env.DB, "list_claim_ok");
 

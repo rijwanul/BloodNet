@@ -312,6 +312,7 @@ export async function handleUserBulkAction(request, env) {
   if (!ids.length) return err("কোনো ইউজার নির্বাচন করা হয়নি");
   const placeholders = ids.map(() => "?").join(",");
   let generatedPassword = null;
+  let smsOffCount = 0;
 
   if (action === "delete") {
     // Same mobile-freeing rationale as handleUserDelete above - done as a
@@ -344,7 +345,11 @@ export async function handleUserBulkAction(request, env) {
     // happens silently from their point of view.
     const settings = await getSettings(env.DB);
     const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
-    const { results: targets } = await env.DB.prepare(`SELECT mobile FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
+    const { results: targets } = await env.DB.prepare(`SELECT mobile, message_prefs FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
+    // People who switched off this SMS never get the new password by SMS, so
+    // the admin is told how many to pass it to another way.
+    const { smsBlockedByUser } = await import("../lib/msgprefs.js");
+    smsOffCount = targets.filter((t) => smsBlockedByUser(t.message_prefs, "password_reset")).length;
     for (const t of targets) {
       // rendered per recipient: {state}/{toggle} depend on who receives it
       const msg = await renderSmsTemplate(env.DB, settings, "sms_password_reset_by_admin", t.mobile, { password: newPassword });
@@ -354,7 +359,7 @@ export async function handleUserBulkAction(request, env) {
     return err("Invalid action");
   }
   await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `বাল্ক একশন (${action}) প্রয়োগ করেছেন ${ids.length} জন ইউজারে` });
-  return ok({ applied: true, count: ids.length, generatedPassword });
+  return ok({ applied: true, count: ids.length, generatedPassword, smsOffCount });
 }
 
 function parseCsv(text) {
@@ -438,6 +443,9 @@ export async function handleSmsSettingsGet(request, env) {
     sms_donation_reminder: settings.sms_donation_reminder,
     sms_eligibility_reopened: settings.sms_eligibility_reopened,
     sms_eligibility_unknown_date: settings.sms_eligibility_unknown_date,
+    sms_stop_notice: settings.sms_stop_notice,
+    sms_stop_notice_threshold: settings.sms_stop_notice_threshold || "20",
+    sms_enabled_stop_notice: settings.sms_enabled_stop_notice !== "0",
     otp_test_mode: settings.otp_test_mode === "1",
     manual_otp: settings.manual_otp,
     greensms_api_key: settings.greensms_api_key,
@@ -452,7 +460,7 @@ export async function handleSmsSettingsGet(request, env) {
     eligibility_reopen_delay_days: settings.eligibility_reopen_delay_days || "15",
     eligibility_reopen_repeat_days: settings.eligibility_reopen_repeat_days || "15",
     eligibility_reminder_max: settings.eligibility_reminder_max || "3",
-    sms_batch_per_run: settings.sms_batch_per_run || "8",
+    sms_batch_per_run: settings.sms_batch_per_run || "4",
     sms_daily_limit_user_initiated: settings.sms_daily_limit_user_initiated || "3",
     sms_daily_limit_system: settings.sms_daily_limit_system || "3",
     sms_over_limit_otp_message: settings.sms_over_limit_otp_message || "আপনার দৈনিক এসএমএস লিমিট শেষ হয়েছে। 01883-600680 নাম্বারে কল করুন",
@@ -463,11 +471,11 @@ export async function handleSmsSettingsUpdate(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");
   if (resp) return resp;
   const body = await readJson(request);
-  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
+  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_stop_notice", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
   const patch = {};
   for (const k of allowed) if (typeof body[k] === "string") patch[k] = body[k];
   if (body.otp_test_mode !== undefined) patch.otp_test_mode = body.otp_test_mode ? "1" : "0";
-  for (const k of ["sms_enabled_account_created_self", "sms_enabled_account_created_import", "sms_enabled_otp", "sms_enabled_password_reset", "sms_enabled_eligibility_change_by_call", "sms_enabled_donation_reminder", "sms_enabled_eligibility_reopened"]) {
+  for (const k of ["sms_enabled_account_created_self", "sms_enabled_account_created_import", "sms_enabled_otp", "sms_enabled_password_reset", "sms_enabled_eligibility_change_by_call", "sms_enabled_donation_reminder", "sms_enabled_eligibility_reopened", "sms_enabled_stop_notice"]) {
     if (body[k] !== undefined) patch[k] = body[k] ? "1" : "0";
   }
   // The unknown-date reminder is OFF by default. Its clock starts the moment
@@ -483,8 +491,9 @@ export async function handleSmsSettingsUpdate(request, env) {
   for (const k of ["eligibility_reopen_delay_days", "eligibility_reopen_repeat_days"]) {
     if (body[k] !== undefined) patch[k] = String(Math.max(0, parseInt(body[k], 10) || 0));
   }
+  if (body.sms_stop_notice_threshold !== undefined) patch.sms_stop_notice_threshold = String(Math.max(0, parseInt(body.sms_stop_notice_threshold, 10) || 0));
   if (body.eligibility_reminder_max !== undefined) patch.eligibility_reminder_max = String(Math.max(0, parseInt(body.eligibility_reminder_max, 10) || 0));
-  if (body.sms_batch_per_run !== undefined) patch.sms_batch_per_run = String(Math.min(30, Math.max(1, parseInt(body.sms_batch_per_run, 10) || 8)));
+  if (body.sms_batch_per_run !== undefined) patch.sms_batch_per_run = String(Math.min(30, Math.max(1, parseInt(body.sms_batch_per_run, 10) || 4)));
   if (body.sms_daily_limit_user_initiated !== undefined) patch.sms_daily_limit_user_initiated = String(Math.max(0, parseInt(body.sms_daily_limit_user_initiated, 10) || 0));
   if (body.sms_daily_limit_system !== undefined) patch.sms_daily_limit_system = String(Math.max(0, parseInt(body.sms_daily_limit_system, 10) || 0));
   await setSettings(env.DB, patch);
@@ -492,7 +501,7 @@ export async function handleSmsSettingsUpdate(request, env) {
   return ok({ updated: true });
 }
 
-const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date"];
+const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_stop_notice"];
 
 export async function handleSmsTest(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");

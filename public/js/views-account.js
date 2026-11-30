@@ -61,6 +61,17 @@ ViewsAccount.quick = async function (view) {
     view.appendChild(chip);
   }
 
+  // In-app notifications that have not been dismissed (e.g. "someone is about
+  // to call you", "your pause ended"). The full history lives on /more.
+  (status.notifications || []).forEach((n) => {
+    const banner = h("div", { class: "banner banner--dismissible banner--chip" }, [h("span", {}, n.text)]);
+    banner.appendChild(h("button", { type: "button", class: "banner__dismiss", "aria-label": "বন্ধ করুন", onclick: () => {
+      banner.remove();
+      API.post(`/api/notifications/dismiss/${n.id}`, {}).catch(() => {});
+    } }, icon("x", "small")));
+    view.appendChild(banner);
+  });
+
   for (const key of order) {
     await sections[key](view, status);
   }
@@ -1123,6 +1134,122 @@ ViewsAccount.calls = async function (view) {
 };
 
 // ----------------------------------------------------------------- SETTINGS
+// ------------------------------------------------------------------- MORE
+// "অন্যান্য": notification history, SMS preferences and a way into Settings.
+ViewsAccount.more = async function (view) {
+  view.innerHTML = "";
+  view.appendChild(h("h2", {}, "অন্যান্য"));
+  const [notif, msgs] = await Promise.all([API.get("/api/notifications"), API.get("/api/me/messages")]);
+
+  // ---- notifications
+  const nCard = h("div", { class: "card stack" });
+  nCard.appendChild(h("h3", {}, "নোটিফিকেশন"));
+  const list = h("div", { class: "notif-list" });
+  nCard.appendChild(list);
+  const clearBtn = h("button", { class: "btn btn-outline btn-sm" }, "সব মুছে ফেলুন");
+  const renderList = (items) => {
+    list.innerHTML = "";
+    if (!items.length) {
+      list.appendChild(h("p", { class: "muted small" }, "কোনো নোটিফিকেশন নেই।"));
+      clearBtn.style.display = "none";
+      return;
+    }
+    items.forEach((n) => list.appendChild(h("div", { class: "notif-item" }, [
+      h("div", {}, n.text),
+      h("div", { class: "muted small" }, bnDateTime(n.created_at)),
+    ])));
+    clearBtn.style.display = "";
+  };
+  renderList(notif.notifications);
+  clearBtn.onclick = async () => {
+    try { await API.post("/api/notifications/clear", {}); renderList([]); } catch (e) { toast(e.message); }
+  };
+  nCard.appendChild(clearBtn);
+  view.appendChild(nCard);
+
+  // ---- SMS preferences
+  const sCard = h("div", { class: "card stack" });
+  sCard.appendChild(h("h3", {}, "SMS পছন্দ"));
+  view.appendChild(sCard);
+  const renderSms = (state) => {
+    sCard.innerHTML = "";
+    sCard.appendChild(h("h3", {}, "SMS পছন্দ"));
+    if (state.smsAllOff) {
+      sCard.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল SMS বন্ধ রেখেছেন। শুধু লগইনের OTP আসবে।"));
+      const onBtn = h("button", { class: "btn btn-primary" }, "সকল এসএমএস চালু");
+      onBtn.onclick = async () => {
+        try { renderSms(await API.put("/api/me/messages", { smsAllOff: false })); toast("SMS আবার চালু করা হয়েছে"); } catch (e) { toast(e.message); }
+      };
+      sCard.appendChild(onBtn);
+    } else {
+      const offBtn = h("button", { class: "btn btn-danger" }, "সকল এসএমএস বন্ধ");
+      offBtn.onclick = async () => {
+        const yes = await confirmModal("আপনি কি আমাদের কাছ থেকে সকল এসএমএস পাওয়া বন্ধ করতে চান?", { title: "সকল এসএমএস বন্ধ", confirmLabel: "হ্যাঁ, বন্ধ করুন", cancelLabel: "না" });
+        if (!yes) return;
+        try { renderSms(await API.put("/api/me/messages", { smsAllOff: true })); toast("সকল SMS বন্ধ করা হয়েছে"); } catch (e) { toast(e.message); }
+      };
+      sCard.appendChild(offBtn);
+      sCard.appendChild(h("p", { class: "small muted" }, "কোন কোন SMS পেতে চান তা নিচে ঠিক করুন। লগইনের OTP সবসময় আসবে।"));
+      state.sms.forEach((t) => {
+        const row = h("div", { class: "toggle-row" });
+        const cb = h("input", { type: "checkbox" }); cb.checked = t.enabled;
+        cb.onchange = async () => {
+          try { await API.put("/api/me/messages", { sms: { [t.key]: cb.checked } }); }
+          catch (e) { cb.checked = !cb.checked; toast(e.message); }
+        };
+        const sw = h("label", { class: "switch" }); sw.appendChild(cb); sw.appendChild(h("span", { class: "track" }));
+        row.appendChild(h("div", {}, [h("b", {}, t.label), h("div", { class: "small muted" }, t.hint)]));
+        row.appendChild(sw);
+        sCard.appendChild(row);
+      });
+    }
+  };
+  renderSms(msgs);
+
+  // ---- settings
+  const setCard = h("div", { class: "card stack" });
+  setCard.appendChild(h("h3", {}, "সেটিংস"));
+  setCard.appendChild(h("p", { class: "small muted" }, "পাসওয়ার্ড পরিবর্তন, ডোনার মোড ইত্যাদি।"));
+  setCard.appendChild(h("a", { href: "/settings", "data-link": "", class: "btn btn-outline" }, "সেটিংস খুলুন"));
+  view.appendChild(setCard);
+};
+
+// The page behind the "stop all SMS" link sent in the notice SMS. Logged in:
+// turns SMS off straight away. Not logged in: asks to log in first, then does it.
+ViewsAccount.stopSms = async function (view) {
+  view.innerHTML = "";
+  view.appendChild(h("h2", {}, "সকল এসএমএস বন্ধ"));
+  const box = h("div");
+  view.appendChild(box);
+
+  const showDone = () => {
+    box.innerHTML = "";
+    const card = h("div", { class: "card stack" });
+    card.appendChild(h("div", { class: "banner banner-ok" }, "সফল হয়েছে। এখন থেকে আপনি আমাদের কাছ থেকে কোনো SMS পাবেন না। শুধু লগইনের OTP আসবে।"));
+    const onBtn = h("button", { class: "btn btn-outline" }, "আবার SMS চালু করুন");
+    onBtn.onclick = async () => {
+      try { await API.put("/api/me/messages", { smsAllOff: false }); toast("SMS আবার চালু করা হয়েছে"); card.remove(); box.appendChild(h("div", { class: "banner" }, "SMS আবার চালু করা হয়েছে।")); }
+      catch (e) { toast(e.message); }
+    };
+    card.appendChild(onBtn);
+    card.appendChild(h("a", { href: "/more", "data-link": "", class: "btn btn-outline" }, "অন্যান্য পেজে যান"));
+    box.appendChild(card);
+  };
+  const stopNow = async () => {
+    try {
+      await API.put("/api/me/messages", { smsAllOff: true });
+      renderBottomNav("/stop-sms");
+      showDone();
+    } catch (e) { box.innerHTML = ""; box.appendChild(h("div", { class: "banner banner-error" }, e.message)); }
+  };
+
+  if (APP.user) return stopNow();
+  box.appendChild(h("p", {}, "সকল এসএমএস বন্ধ করতে প্রথমে লগইন করুন। লগইন করার সাথে সাথেই বন্ধ হয়ে যাবে।"));
+  const gate = h("div");
+  box.appendChild(gate);
+  renderAccountGate(gate, { onDone: stopNow });
+};
+
 ViewsAccount.settings = async function (view) {
   view.innerHTML = "";
   view.appendChild(h("h2", {}, "সেটিংস"));

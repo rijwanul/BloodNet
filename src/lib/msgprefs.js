@@ -1,0 +1,74 @@
+// Per-user message preferences (stored as JSON in users.message_prefs).
+//
+//   { "sms_all_off": true, "sms": { "donation_reminder": false, ... } }
+//
+// A missing key means ON. The only SMS a user can never switch off is the
+// OTP (they asked for it themselves, and without it they cannot log in).
+
+// The SMS types a person can switch on/off, as shown on the More page.
+//   key       - the preference key stored in message_prefs.sms
+//   typeKeys  - the sendNotificationSms type keys it covers
+//   adminKey  - the admin settings key; "0" there hides the row from users
+//   adminDefaultOn - whether a MISSING admin setting means enabled
+export const SMS_PREF_TYPES = [
+  { key: "eligibility_change_by_call", typeKeys: ["eligibility_change_by_call"], adminKey: "sms_enabled_eligibility_change_by_call", adminDefaultOn: true,
+    label: "কলের ফলাফল", hint: "কেউ আপনাকে কল করে আপনার অবস্থা জানালে" },
+  { key: "donation_reminder", typeKeys: ["donation_reminder"], adminKey: "sms_enabled_donation_reminder", adminDefaultOn: true,
+    label: "রক্তদানের তথ্য আপডেট রিমাইন্ডার", hint: "কলে রক্ত দিতে পারবেন বলার ৪৮ ঘন্টা পরেও আপডেট না করলে" },
+  { key: "eligibility_reopened", typeKeys: ["eligibility_reopened"], adminKey: "sms_enabled_eligibility_reopened", adminDefaultOn: true,
+    label: "ON করার রিমাইন্ডার", hint: "সাময়িক বিরতি শেষ হলে, অথবা অনেকদিন OFF থাকলে" },
+  { key: "eligibility_unknown_date", typeKeys: ["eligibility_unknown_date"], adminKey: "sms_enabled_eligibility_unknown_date", adminDefaultOn: false,
+    label: "শেষ রক্তদানের তারিখ আপডেট রিমাইন্ডার", hint: "শেষ রক্তদানের তারিখ জানা না থাকলে" },
+  { key: "account_created", typeKeys: ["account_created_self", "account_created_import"], adminKey: null, adminDefaultOn: true,
+    label: "একাউন্ট তৈরির বার্তা", hint: "একাউন্ট খোলা হলে" },
+  { key: "password_reset", typeKeys: ["password_reset"], adminKey: "sms_enabled_password_reset", adminDefaultOn: true,
+    label: "পাসওয়ার্ড রিসেটের বার্তা", hint: "এডমিন পাসওয়ার্ড রিসেট করলে" },
+];
+
+const PREF_KEY_BY_TYPE = {};
+for (const t of SMS_PREF_TYPES) for (const k of t.typeKeys) PREF_KEY_BY_TYPE[k] = t.key;
+
+export function parsePrefs(json) {
+  if (!json) return { sms_all_off: false, sms: {} };
+  try {
+    const p = JSON.parse(json);
+    return { sms_all_off: !!p.sms_all_off, sms: p.sms && typeof p.sms === "object" ? p.sms : {} };
+  } catch {
+    return { sms_all_off: false, sms: {} };
+  }
+}
+
+// True when this person must NOT receive an SMS of this type. OTP is never
+// blocked. The "stop notice" is blocked only by the master switch.
+export function smsBlockedByUser(prefsJson, typeKey) {
+  if (!typeKey || typeKey === "otp") return false;
+  const p = parsePrefs(prefsJson);
+  if (p.sms_all_off) return true;
+  const prefKey = PREF_KEY_BY_TYPE[typeKey];
+  return prefKey ? p.sms[prefKey] === false : false;
+}
+
+// The admin-enabled rows a person may control, merged with their choices.
+export function visibleSmsTypes(settings, prefsJson) {
+  const p = parsePrefs(prefsJson);
+  return SMS_PREF_TYPES.filter((t) => {
+    if (!t.adminKey) return true;
+    const v = settings[t.adminKey];
+    return v === undefined ? t.adminDefaultOn : v !== "0" && (t.adminDefaultOn || v === "1");
+  }).map((t) => ({ key: t.key, label: t.label, hint: t.hint, enabled: p.sms[t.key] !== false }));
+}
+
+// Applies a partial update { smsAllOff?: bool, sms?: {key: bool} } and returns the new JSON string.
+export function applyPrefsUpdate(prefsJson, body) {
+  const p = parsePrefs(prefsJson);
+  if (body.smsAllOff !== undefined) p.sms_all_off = !!body.smsAllOff;
+  if (body.sms && typeof body.sms === "object") {
+    const known = new Set(SMS_PREF_TYPES.map((t) => t.key));
+    for (const [k, v] of Object.entries(body.sms)) {
+      if (!known.has(k)) continue;
+      if (v === false) p.sms[k] = false;
+      else delete p.sms[k];
+    }
+  }
+  return JSON.stringify(p);
+}
