@@ -18,7 +18,7 @@
 //  - locked donors are simply absent; they are never shown greyed out
 //
 // Uses (defined elsewhere, resolved at call time): h, icon, toast, toBnDigits,
-// bnDate, bnDateTimeLong, setLoading, errorBanner, pickDefaultAvatar (ui.js);
+// bnDate, bnDateTimeLong, setLoading, errorBanner, avatarImg (ui.js);
 // backRow, renderBloodGroupStep, startDonorSearch, CANNOT_REASONS,
 // NOT_CALLED_REASONS (views-public.js).
 const SeekList = {};
@@ -241,7 +241,7 @@ function slAppendRow(ctx, d) {
 
   const nameLink = h("a", { href: "#", class: "dl-name__link", onclick: (e) => { e.preventDefault(); slOpenDonorSheet(ctx, d); } }, d.name);
   row.appendChild(h("div", { class: "dl-cell dl-cell--name", role: "cell" }, [
-    h("img", { class: "dl-avatar", src: d.profilePicUrl || pickDefaultAvatar(), alt: "", loading: "lazy" }),
+    avatarImg(d, { class: "dl-avatar", loading: "lazy" }),
     h("div", { class: "dl-name" }, [nameLink, d.totalDonations > 0 ? h("div", { class: "small muted" }, `${toBnDigits(d.totalDonations)} বার রক্তদান`) : null]),
   ]));
   row.appendChild(h("div", { class: "dl-cell dl-cell--group", role: "cell" }, h("span", { class: "badge badge-bg" }, d.bloodGroup)));
@@ -565,7 +565,7 @@ async function slSubmitStatus(ctx, call, host, status, cannotReason) {
 function slOpenDonorSheet(ctx, d) {
   const body = h("div", { class: "stack" });
   body.appendChild(h("div", { class: "center" }, [
-    h("img", { class: "donor-card__pic", src: d.profilePicUrl || pickDefaultAvatar(), alt: "" }),
+    avatarImg(d, { class: "donor-card__pic" }),
     h("div", { class: "donor-card__name" }, d.name),
     h("div", { class: "donor-card__meta" }, d.totalDonations > 0 ? `${d.bloodGroup} (${toBnDigits(d.totalDonations)} বার রক্তদান)` : d.bloodGroup),
   ]));

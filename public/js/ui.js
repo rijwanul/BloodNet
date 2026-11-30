@@ -394,11 +394,35 @@ function enforceDateBound(field, boundIso, direction, message) {
   field.addEventListener("blur", check);
 }
 
-// Picks a stable-per-profile-picture-slot random default avatar from the
-// admin-configured list when the person has no uploaded picture, falling
-// back to the site logo if none are configured.
-function pickDefaultAvatar() {
-  const avatars = (APP.settings && APP.settings.defaultAvatars) || [];
-  if (!avatars.length) return "/img/logo.png";
-  return avatars[Math.floor(Math.random() * avatars.length)];
+// Nature photos from picsum.photos, used as default avatars when the admin has
+// not set their own list (site settings > default avatars). Landscapes, flowers
+// and water only, so a donor without a photo never looks like a photo of some
+// other real person. Ids are picsum's stable photo ids.
+const NATURE_AVATAR_IDS = [106, 206, 256, 277, 287, 434, 474, 477, 483, 502, 523, 559, 560, 566, 573, 599, 600, 640, 648, 666, 676, 689, 696, 701, 704, 717];
+
+// Default avatar for someone with no profile picture. Pass something stable
+// about the person (their user id) as `seed`: the same person then gets the
+// same picture on every screen and every visit instead of a new random one
+// each time. Without a seed it falls back to a random pick.
+function pickDefaultAvatar(seed) {
+  const custom = (APP.settings && APP.settings.defaultAvatars) || [];
+  const list = custom.length ? custom : NATURE_AVATAR_IDS.map((id) => `https://picsum.photos/id/${id}/200/200`);
+  if (seed === undefined || seed === null || seed === "") return list[Math.floor(Math.random() * list.length)];
+  let n = Number(seed);
+  if (!Number.isFinite(n)) { n = 0; for (const ch of String(seed)) n = (Math.imul(n, 31) + ch.charCodeAt(0)) | 0; }
+  // multiplicative hash so neighbouring ids do not get neighbouring pictures
+  return list[(Math.imul(Math.floor(n), 2654435761) >>> 0) % list.length];
+}
+
+// <img> for a person (anything with id and profilePicUrl): their own picture,
+// else their stable default. If the image cannot load (offline, blocked, a
+// dead link) it falls back once to the site logo instead of a broken icon.
+function avatarImg(person, attrs = {}) {
+  const img = h("img", { alt: "", ...attrs, src: person.profilePicUrl || pickDefaultAvatar(person.id) });
+  img.addEventListener("error", () => {
+    if (img.dataset.fallback) return;
+    img.dataset.fallback = "1";
+    img.src = "/img/logo.png";
+  });
+  return img;
 }
