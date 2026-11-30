@@ -13,6 +13,8 @@ const ROUTES = [
   { path: "/calls", render: (p, v) => ViewsAccount.calls(v) },
   { path: "/settings", render: (p, v) => ViewsAccount.settings(v) },
   { path: "/more", render: (p, v) => ViewsAccount.more(v) },
+  { path: "/notifications", render: (p, v) => ViewsAccount.notifications(v) },
+  { path: "/sms-preferences", render: (p, v) => ViewsAccount.smsPreferences(v) },
   { path: "/stop-sms", render: (p, v) => ViewsAccount.stopSms(v) },
   { path: "/admin", render: (p, v) => ViewsAdmin.dashboard(v) },
   { path: "/admin/users", render: (p, v) => ViewsAdmin.users(v) },
@@ -125,7 +127,7 @@ function renderBottomNav(activePath) {
   items.forEach(([path, iconName, label]) => {
     const isActive = path === profileHref
       ? (activePath === "/profile" || activePath === profileHref)
-      : path === "/more" ? (activePath === "/more" || activePath === "/settings")
+      : path === "/more" ? ["/more", "/settings", "/notifications", "/sms-preferences"].includes(activePath)
       : activePath === path;
     const a = h("a", { href: path, "data-link": "", title: label }, [icon(iconName), h("span", {}, label)]);
     if (isActive) a.classList.add("active");
@@ -186,7 +188,7 @@ async function route() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
 
   // Gate donor-only / admin-only routes.
-  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/more"].includes(path) && !APP.user) {
+  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/more", "/notifications", "/sms-preferences"].includes(path) && !APP.user) {
     return navigate("/login");
   }
   if (path.startsWith("/admin") && !(APP.user && (APP.user.isAdmin || APP.user.isRootAdmin))) {
