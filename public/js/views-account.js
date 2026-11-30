@@ -75,6 +75,18 @@ ViewsAccount.quick = async function (view) {
   for (const key of order) {
     await sections[key](view, status);
   }
+
+  // Arriving from the notifications page's "আপডেট": go to the donation form.
+  let goDonation = false;
+  try { goDonation = sessionStorage.getItem("bn_scroll_donation") === "1"; sessionStorage.removeItem("bn_scroll_donation"); } catch { /* ignore */ }
+  if (goDonation) {
+    const target = document.getElementById("donation-section");
+    if (target) {
+      target.scrollIntoView({ block: "center" });
+      target.classList.add("flash-highlight");
+      setTimeout(() => target.classList.remove("flash-highlight"), 2000);
+    }
+  }
 };
 
 // Cookie that keeps the "কতক্ষণের জন্য বন্ধ রাখতে চান?" options open after the
@@ -1175,11 +1187,32 @@ ViewsAccount.notifications = async function (view) {
   const card = h("div", { class: "card stack" });
   const list = h("div", { class: "notif-list" });
   card.appendChild(list);
+
+  // The last-donation-date reminder shown on the home page is not a stored
+  // notification, it reflects the current data. It is listed here too (pinned
+  // on top, "Clear all" does not remove it) while the home page shows it, and
+  // always when the date is unknown.
+  let datePinned = null;
+  if (APP.user && APP.user.isDonor) {
+    try {
+      const st = await API.get("/api/donor/status");
+      if (st.dateChipVisible !== false || !st.lastDonationDate) {
+        datePinned = h("div", { class: "notif-item notif-item--pinned" }, [
+          h("div", {}, st.lastDonationDate ? `আপনার সর্বশেষ রক্তদানের তারিখ: ${bnDate(st.lastDonationDate)}` : "সর্বশেষ রক্তদানের তারিখ আপডেট করতে ক্লিক করুন"),
+          h("button", { type: "button", class: "btn btn-sm btn-outline", onclick: () => {
+            try { sessionStorage.setItem("bn_scroll_donation", "1"); } catch { /* ignore */ }
+            navigate("/quick");
+          } }, "আপডেট"),
+        ]);
+      }
+    } catch { /* donor status unavailable: just no pinned item */ }
+  }
   const clearBtn = h("button", { class: "btn btn-outline btn-sm" }, "সব মুছে ফেলুন");
   const renderList = (items) => {
     list.innerHTML = "";
+    if (datePinned) list.appendChild(datePinned);
     if (!items.length) {
-      list.appendChild(h("p", { class: "muted small" }, "কোনো নোটিফিকেশন নেই।"));
+      if (!datePinned) list.appendChild(h("p", { class: "muted small" }, "কোনো নোটিফিকেশন নেই।"));
       clearBtn.style.display = "none";
       return;
     }
