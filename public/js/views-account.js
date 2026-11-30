@@ -1139,6 +1139,7 @@ ViewsAccount.calls = async function (view) {
 const MORE_ITEMS = [
   { href: "/notifications", icon: "bell", title: "নোটিফিকেশন", sub: "কল ও অন্যান্য আপডেটের তালিকা" },
   { href: "/sms-preferences", icon: "message-square", title: "SMS প্রেফারেন্স", sub: "কোন কোন SMS পেতে চান তা চালু/বন্ধ করুন" },
+  { href: "/telegram", icon: "send", title: "টেলিগ্রাম", sub: "টেলিগ্রামে আপডেট পেতে একাউন্ট কানেক্ট করুন" },
   { href: "/settings", icon: "settings", title: "সেটিংস", sub: "পাসওয়ার্ড, ডোনার মোড ইত্যাদি" },
 ];
 
@@ -1148,9 +1149,11 @@ ViewsAccount.more = async function (view) {
   // SMS preferences only appear when at least one SMS type applies to this
   // person (e.g. a patient gets no call-status SMS).
   let hasSmsPrefs = true;
+  let tgAvailable = false;
   try { hasSmsPrefs = (await API.get("/api/me/messages")).sms.length > 0; } catch { /* show it */ }
+  try { tgAvailable = (await API.get("/api/me/telegram")).available; } catch { /* hide it */ }
   const list = h("div", { class: "menu-list" });
-  MORE_ITEMS.filter((it) => it.href !== "/sms-preferences" || hasSmsPrefs).forEach((it) => {
+  MORE_ITEMS.filter((it) => (it.href !== "/sms-preferences" || hasSmsPrefs) && (it.href !== "/telegram" || tgAvailable)).forEach((it) => {
     list.appendChild(h("a", { href: it.href, "data-link": "", class: "menu-item" }, [
       h("span", { class: "menu-item__icon" }, icon(it.icon)),
       h("span", { class: "menu-item__text" }, [h("b", {}, it.title), h("span", { class: "small muted" }, it.sub)]),
@@ -1251,6 +1254,97 @@ ViewsAccount.smsPreferences = async function (view) {
     sCard.appendChild(h("p", { class: "small muted footnote" }, "OTP SMS বন্ধ করা যাবে না।"));
   };
   renderSms(msgs);
+};
+
+// ------------------------------------------------------------------ TELEGRAM
+// Connect the account to the Telegram bot and choose which Telegram messages to get.
+ViewsAccount.telegram = async function (view) {
+  moreSubpageHeader(view, "টেলিগ্রাম");
+  let pollTimer = null;
+  const stopPolling = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
+  const box = h("div", { class: "stack" });
+  view.appendChild(box);
+
+  const render = (st) => {
+    stopPolling();
+    box.innerHTML = "";
+    if (!st.available) {
+      box.appendChild(h("div", { class: "card" }, h("p", { class: "muted" }, "টেলিগ্রাম কানেকশন এখন চালু নেই।")));
+      return;
+    }
+    if (!st.connected) {
+      const card = h("div", { class: "card stack" });
+      card.appendChild(h("h3", {}, "টেলিগ্রামে কানেক্ট করুন"));
+      card.appendChild(h("p", { class: "small muted" }, "কানেক্ট করলে কল, রিমাইন্ডার ও গুরুত্বপূর্ণ আপডেট টেলিগ্রামেও পাবেন, এবং বট থেকেই SMS বন্ধ/চালু করতে পারবেন।"));
+      card.appendChild(h("ol", { class: "small" }, [
+        h("li", {}, "নিচের বাটনে ক্লিক করুন, টেলিগ্রামে বট খুলবে।"),
+        h("li", {}, "বটে “Start” চাপুন।"),
+        h("li", {}, "বট আপনার BloodNet মোবাইল নাম্বার চাইবে, সেটি লিখুন।"),
+      ]));
+      const status = h("div", { class: "small muted" });
+      const btn = h("button", { class: "btn btn-primary" }, [icon("send", "small"), " টেলিগ্রামে কানেক্ট করুন"]);
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          const { url } = await API.post("/api/me/telegram/connect", {});
+          window.open(url, "_blank", "noopener");
+          status.textContent = "টেলিগ্রামে গিয়ে নাম্বার লেখার পর এখানে নিজে থেকেই দেখাবে… (কোডটি ১৫ মিনিট চলবে)";
+          stopPolling();
+          pollTimer = setInterval(async () => {
+            try { const s2 = await API.get("/api/me/telegram"); if (s2.connected) { render(s2); toast("টেলিগ্রাম কানেক্ট হয়েছে"); } } catch { /* keep trying */ }
+          }, 3000);
+          setTimeout(stopPolling, 15 * 60 * 1000);
+        } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+      };
+      card.appendChild(btn);
+      card.appendChild(status);
+      box.appendChild(card);
+      return;
+    }
+    // connected
+    const top = h("div", { class: "card stack" });
+    top.appendChild(h("div", { class: "banner banner-ok" }, "আপনার একাউন্ট টেলিগ্রামের সাথে কানেক্টেড আছে।"));
+    const disc = h("button", { class: "btn btn-outline" }, "ডিসকানেক্ট করুন");
+    disc.onclick = async () => {
+      const yes = await confirmModal("আপনি কি এই টেলিগ্রাম একাউন্ট ডিসকানেক্ট করতে চান?", { title: "ডিসকানেক্ট", confirmLabel: "হ্যাঁ, ডিসকানেক্ট করুন", cancelLabel: "না" });
+      if (!yes) return;
+      try { await API.post("/api/me/telegram/disconnect", {}); render(await API.get("/api/me/telegram")); toast("ডিসকানেক্ট করা হয়েছে"); } catch (e) { toast(e.message); }
+    };
+    top.appendChild(disc);
+    box.appendChild(top);
+
+    const prefs = h("div", { class: "card stack" });
+    prefs.appendChild(h("h3", {}, "টেলিগ্রাম মেসেজ"));
+    if (st.tgAllOff) {
+      prefs.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল টেলিগ্রাম মেসেজ বন্ধ রেখেছেন।"));
+      const on = h("button", { class: "btn btn-primary" }, "সকল টেলিগ্রাম মেসেজ চালু");
+      on.onclick = async () => { try { render(await API.put("/api/me/telegram", { tgAllOff: false })); } catch (e) { toast(e.message); } };
+      prefs.appendChild(on);
+    } else {
+      const off = h("button", { class: "btn btn-danger" }, "সকল টেলিগ্রাম মেসেজ বন্ধ");
+      off.onclick = async () => {
+        const yes = await confirmModal("আপনি কি সকল টেলিগ্রাম মেসেজ পাওয়া বন্ধ করতে চান?", { title: "টেলিগ্রাম মেসেজ বন্ধ", confirmLabel: "হ্যাঁ, বন্ধ করুন", cancelLabel: "না" });
+        if (!yes) return;
+        try { render(await API.put("/api/me/telegram", { tgAllOff: true })); } catch (e) { toast(e.message); }
+      };
+      prefs.appendChild(off);
+      st.types.forEach((t) => {
+        const row = h("div", { class: "toggle-row" });
+        const cb = h("input", { type: "checkbox" }); cb.checked = t.enabled;
+        cb.onchange = async () => {
+          try { await API.put("/api/me/telegram", { telegram: { [t.key]: cb.checked } }); }
+          catch (e) { cb.checked = !cb.checked; toast(e.message); }
+        };
+        const sw = h("label", { class: "switch" }); sw.appendChild(cb); sw.appendChild(h("span", { class: "track" }));
+        row.appendChild(h("div", {}, [h("b", {}, t.label), h("div", { class: "small muted" }, t.hint)]));
+        row.appendChild(sw);
+        prefs.appendChild(row);
+      });
+    }
+    prefs.appendChild(h("p", { class: "small muted footnote" }, "টেলিগ্রাম বটে /stop-notification লিখলে মেসেজ বন্ধ, /start-notification লিখলে আবার চালু হয়।"));
+    box.appendChild(prefs);
+  };
+  render(await API.get("/api/me/telegram"));
 };
 
 // The page behind the "stop all SMS" link sent in the notice SMS. Logged in:

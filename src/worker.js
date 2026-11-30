@@ -276,6 +276,10 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/donor/dismiss-eligibility-note" && method === "POST") return donor.handleDismissEligibilityNote(request, env);
   if (path === "/api/me/messages" && method === "GET") return me.handleMessagesGet(request, env);
   if (path === "/api/me/messages" && method === "PUT") return me.handleMessagesUpdate(request, env);
+  if (path === "/api/me/telegram" && method === "GET") return me.handleTelegramGet(request, env);
+  if (path === "/api/me/telegram" && method === "PUT") return me.handleTelegramUpdate(request, env);
+  if (path === "/api/me/telegram/connect" && method === "POST") return me.handleTelegramConnect(request, env);
+  if (path === "/api/me/telegram/disconnect" && method === "POST") return me.handleTelegramDisconnect(request, env);
   if (path === "/api/notifications" && method === "GET") return me.handleNotificationsList(request, env);
   if (path === "/api/notifications/clear" && method === "POST") return me.handleNotificationsClear(request, env);
   if (seg[1] === "notifications" && seg[2] === "dismiss" && seg[3] && method === "POST") return me.handleNotificationDismiss(request, env, parseInt(seg[3], 10));
@@ -360,6 +364,8 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/admin/activity-log/purge" && method === "POST") return admin.handleActivityLogPurge(request, env);
   if (path === "/api/admin/activity-log/auto-purge" && method === "GET") return admin.handleActivityLogPurgeScheduleGet(request, env);
   if (path === "/api/admin/activity-log/auto-purge" && method === "PUT") return admin.handleActivityLogPurgeScheduleUpdate(request, env);
+  if (path === "/api/admin/telegram-texts" && method === "GET") return admin.handleTelegramMessagesGet(request, env);
+  if (path === "/api/admin/telegram-texts" && method === "PUT") return admin.handleTelegramMessagesUpdate(request, env);
   if (path === "/api/admin/bulk-sms/preview" && method === "POST") return bulksms.handleBulkPreview(request, env);
   if (path === "/api/admin/bulk-sms/ids" && method === "POST") return bulksms.handleBulkIds(request, env);
   if (path === "/api/admin/bulk-sms/send" && method === "POST") return bulksms.handleBulkSend(request, env);

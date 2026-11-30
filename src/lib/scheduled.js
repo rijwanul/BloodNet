@@ -3,6 +3,16 @@ import { sendNotificationSms, renderSmsTemplate } from "./sms.js";
 import { logActivity } from "./activity.js";
 import { nowIso } from "./util.js";
 import { addNotification } from "./notifications.js";
+import { sendTelegramToUser, telegramFeatureOn, tgEnabledByAdmin, TELEGRAM_TYPES } from "./telegramMessages.js";
+
+// Is this Telegram message type switched on by the admin (and the whole
+// connection feature on)? Telegram follows its own switches, not the SMS ones.
+function tgOn(settings, key) {
+  const t = TELEGRAM_TYPES.find((x) => x.key === key);
+  return !!t && telegramFeatureOn(settings) && tgEnabledByAdmin(settings, t);
+}
+// The columns the Telegram sender needs from a users row.
+const TG_COLS = "name, is_donor, eligibility_status, message_prefs, telegram_chat_id, telegram_bot_id";
 
 // Finds donors who said "can_donate" on a call (pending_donation_prompt=1),
 // where 48h have passed since that prompt and no reminder has been sent
@@ -10,11 +20,13 @@ import { addNotification } from "./notifications.js";
 // cron schedule is set in wrangler.toml (e.g. hourly).
 export async function runDonationReminderSweep(env, limit) {
   const settings = await getSettings(env.DB);
-  if (settings.sms_enabled_donation_reminder === "0") return 0;
+  const smsOn = settings.sms_enabled_donation_reminder !== "0";
+  const telegramOn = tgOn(settings, "donation_reminder");
+  if (!smsOn && !telegramOn) return 0;
 
   const { results } = await env.DB
     .prepare(
-      `SELECT id, mobile FROM users
+      `SELECT id, mobile, ${TG_COLS} FROM users
        WHERE deleted = 0 AND pending_donation_prompt = 1 AND donation_reminder_sent = 0
          AND pending_donation_prompt_at IS NOT NULL
          AND pending_donation_prompt_at <= datetime('now', '-48 hours')
@@ -24,10 +36,12 @@ export async function runDonationReminderSweep(env, limit) {
     .all();
 
   for (const donor of results) {
-    const msg = await renderSmsTemplate(env.DB, settings, "sms_donation_reminder", donor.mobile);
-    const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "donation_reminder");
+    if (smsOn) {
+      const msg = await renderSmsTemplate(env.DB, settings, "sms_donation_reminder", donor.mobile);
+      await sendNotificationSms(env.DB, settings, donor.mobile, msg, "donation_reminder"); // logs every send itself
+    }
+    if (telegramOn) await sendTelegramToUser(env, settings, donor, "donation_reminder");
     await env.DB.prepare("UPDATE users SET donation_reminder_sent = 1 WHERE id = ?").bind(donor.id).run();
-    void result; // sendNotificationSms already logs every send
   }
   return results.length;
 }
@@ -98,6 +112,17 @@ function notOptedOut(prefKey) {
   return `COALESCE(json_extract(message_prefs, '$.sms_all_off'), 0) = 0 AND COALESCE(json_extract(message_prefs, '$.sms.${prefKey}'), 1) != 0`;
 }
 
+// SQL fragment: this donor can be reached by a channel that is switched on: SMS
+// (not opted out) and/or Telegram (connected and not opted out).
+function reachable(prefKey, smsEnabled, tgEnabled) {
+  const parts = [];
+  if (smsEnabled) parts.push(`(${notOptedOut(prefKey)})`);
+  if (tgEnabled) {
+    parts.push(`(telegram_chat_id IS NOT NULL AND COALESCE(json_extract(message_prefs, '$.tg_all_off'), 0) = 0 AND COALESCE(json_extract(message_prefs, '$.telegram.${prefKey}'), 1) != 0)`);
+  }
+  return parts.length ? `(${parts.join(" OR ")})` : "0";
+}
+
 function batchLimit(settings) {
   const n = settingInt(settings, "sms_batch_per_run", DEFAULT_BATCH_PER_RUN);
   return n > 0 ? n : DEFAULT_BATCH_PER_RUN;
@@ -115,7 +140,7 @@ export async function sendPendingWakeSms(env, limit = 3) {
     .prepare(
       `UPDATE users SET wake_sms_pending = 0
        WHERE id IN (SELECT id FROM users WHERE wake_sms_pending = 1 ORDER BY id LIMIT ?)
-       RETURNING id, mobile, is_donor, deleted, eligibility_status`
+       RETURNING id, mobile, deleted, ${TG_COLS}`
     )
     .bind(limit)
     .all();
@@ -126,6 +151,7 @@ export async function sendPendingWakeSms(env, limit = 3) {
     if (!donor.is_donor || donor.deleted || donor.eligibility_status !== "on") continue;
     // In-app history entry (More page), whatever happens with the SMS.
     await addNotification(env.DB, donor.id, "wake", "আপনার সাময়িক বিরতি শেষ হয়েছে। আপনি এখন ON আছেন।");
+    if (tgOn(settings, "eligibility_reopened")) await sendTelegramToUser(env, settings, donor, "eligibility_reopened");
     if (settings.sms_enabled_eligibility_reopened === "0") continue;
     const msg = await renderSmsTemplate(env.DB, settings, "sms_eligibility_reopened", donor.mobile);
     const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_reopened");
@@ -188,8 +214,12 @@ export async function runEligibilityReopenSweep(env, limit) {
   }
 
   const max = limit || batchLimit(settings);
-  const knownOn = settings.sms_enabled_eligibility_reopened !== "0";
-  const unknownOn = settings.sms_enabled_eligibility_unknown_date === "1";
+  const smsKnown = settings.sms_enabled_eligibility_reopened !== "0";
+  const smsUnknown = settings.sms_enabled_eligibility_unknown_date === "1";
+  const tgKnown = tgOn(settings, "eligibility_reopened");
+  const tgUnknown = tgOn(settings, "eligibility_unknown_date");
+  const knownOn = smsKnown || tgKnown;
+  const unknownOn = smsUnknown || tgUnknown;
   let unknownSince = settings.eligibility_unknown_date_since;
   if (unknownOn && !unknownSince) {
     unknownSince = nowIso();
@@ -205,10 +235,15 @@ export async function runEligibilityReopenSweep(env, limit) {
 
   let used = 0;
 
-  async function handle(rows, templateKey, typeKey, logText) {
+  async function handle(rows, templateKey, typeKey, smsEnabled, tgEnabled) {
     for (const donor of rows) {
-      const msg = await renderSmsTemplate(env.DB, settings, templateKey, donor.mobile);
-      const result = await sendNotificationSms(env.DB, settings, donor.mobile, msg, typeKey);
+      let sentAny = false;
+      if (smsEnabled) {
+        const msg = await renderSmsTemplate(env.DB, settings, templateKey, donor.mobile);
+        sentAny = (await sendNotificationSms(env.DB, settings, donor.mobile, msg, typeKey)).sent;
+      }
+      if (tgEnabled && (await sendTelegramToUser(env, settings, donor, typeKey)).sent) sentAny = true;
+      const result = { sent: sentAny };
       used++;
       // The timestamp is recorded whether or not the send worked, so a
       // provider outage does not cause a retry burst every run; the next
@@ -224,10 +259,10 @@ export async function runEligibilityReopenSweep(env, limit) {
   if (knownOn) {
     const { results } = await env.DB
       .prepare(
-        `SELECT id, mobile FROM users
+        `SELECT id, mobile, ${TG_COLS} FROM users
          WHERE deleted = 0 AND is_donor = 1 AND eligibility_status = 'off'
            AND eligibility_reminder_count < ?
-           AND ${notOptedOut("eligibility_reopened")}
+           AND ${reachable("eligibility_reopened", smsKnown, tgKnown)}
            AND last_donation_date IS NOT NULL
            AND date(last_donation_date, '+' || ? || ' months') <= date('now')
            AND datetime(COALESCE(eligibility_off_since, ?), '+' || ? || ' days') <= datetime('now')
@@ -236,16 +271,16 @@ export async function runEligibilityReopenSweep(env, limit) {
       )
       .bind(maxReminders, waitMonths, activatedAt, delayDays, repeatDays, max)
       .all();
-    await handle(results, "sms_eligibility_reopened", "eligibility_reopened", "রক্তদানের এলিজিবিলিটি পুনরায় চালুর রিমাইন্ডার এসএমএস পাঠানো হয়েছে");
+    await handle(results, "sms_eligibility_reopened", "eligibility_reopened", smsKnown, tgKnown);
   }
 
   if (unknownOn && used < max) {
     const { results } = await env.DB
       .prepare(
-        `SELECT id, mobile FROM users
+        `SELECT id, mobile, ${TG_COLS} FROM users
          WHERE deleted = 0 AND is_donor = 1 AND eligibility_status = 'off'
            AND eligibility_reminder_count < ?
-           AND ${notOptedOut("eligibility_unknown_date")}
+           AND ${reachable("eligibility_unknown_date", smsUnknown, tgUnknown)}
            AND last_donation_date IS NULL
            AND datetime(MAX(COALESCE(eligibility_off_since, ?), ?), '+' || ? || ' days') <= datetime('now')
            AND (eligibility_reopen_note_sent_at IS NULL OR datetime(eligibility_reopen_note_sent_at, '+' || ? || ' days') <= datetime('now'))
@@ -253,7 +288,7 @@ export async function runEligibilityReopenSweep(env, limit) {
       )
       .bind(maxReminders, activatedAt, unknownSince, delayDays, repeatDays, max - used)
       .all();
-    await handle(results, "sms_eligibility_unknown_date", "eligibility_unknown_date", "রক্তদানের তারিখ জানা না থাকা ডোনারের রিমাইন্ডার এসএমএস পাঠানো হয়েছে");
+    await handle(results, "sms_eligibility_unknown_date", "eligibility_unknown_date", smsUnknown, tgUnknown);
   }
   return used;
 }

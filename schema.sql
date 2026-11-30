@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS users (
   sms_system_limit_override INTEGER DEFAULT NULL,              -- admin per-user override of the site-wide daily limit; NULL = use site default
   sms_highest_daily_count  INTEGER NOT NULL DEFAULT 0,         -- this number's highest-ever single-day SMS total since the last monthly/manual reset
   sms_highest_daily_date   TEXT DEFAULT NULL,                  -- which date achieved sms_highest_daily_count
+  telegram_user_id       TEXT DEFAULT NULL,                   -- the connected Telegram account (one person = one Telegram account; unique index below)
+  telegram_chat_id       TEXT DEFAULT NULL,                   -- private chat the bot writes to
+  telegram_bot_id        INTEGER DEFAULT NULL,                -- which bot they connected through (it sends their messages)
+  telegram_connected_at  TEXT DEFAULT NULL,
   message_prefs          TEXT DEFAULT NULL,                   -- JSON: {"sms_all_off":true,"sms":{"<type>":false}}; missing = on. OTP is never optional.
   sms_notification_count INTEGER NOT NULL DEFAULT 0,          -- SMS sent to this number so far (everything except OTP and the stop notice)
   sms_notice_last_total  INTEGER NOT NULL DEFAULT 0,          -- sms_notification_count at the time the last "stop SMS" notice went out
@@ -70,6 +74,7 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_user ON users(telegram_user_id) WHERE telegram_user_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_users_mobile ON users(mobile);
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username_slug);
 CREATE INDEX IF NOT EXISTS idx_users_eligibility ON users(is_donor, eligibility_status, blood_group);
@@ -285,6 +290,25 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('sms_enabled_eligibility_unknown_date', '0'),
   ('eligibility_unknown_date_since', ''),
   ('sms_enabled_promotional', '1'),
+  ('telegram_connect_enabled', '1'),
+  ('tg_enabled_call_status', '1'),
+  ('tg_call_status', 'আপনার এলিজিবিলিটি একটি কলের কারণে পরিবর্তন হয়েছে। ষ্ট্যাটাস: {status}'),
+  ('tg_enabled_donation_reminder', '1'),
+  ('tg_donation_reminder', '({siteTitle}) সম্প্রতি রক্তদান করেছেন? এন্ট্রি বা ষ্ট্যাটাস আপডেট করে নিন!'),
+  ('tg_enabled_eligibility_reopened', '1'),
+  ('tg_eligibility_reopened', '{siteTitle} রক্তদানের সময় হয়েছে। করে থাকলে প্রোফাইল আপডেট করে নিন এখনই! আপনার ডোনেশন status এখন {state}।'),
+  ('tg_enabled_eligibility_unknown_date', '0'),
+  ('tg_eligibility_unknown_date', '({siteTitle}) আপনার সর্বশেষ রক্তদানের তারিখ জানা নেই। আপডেট করে নিন, রক্তদানের জন্য প্রস্তুত থাকলে ON করুন।'),
+  ('tg_enabled_call_alert', '1'),
+  ('tg_call_alert', '{caller} কিছুক্ষণের মধ্যে আপনাকে কল করতে পারেন।'),
+  ('tg_enabled_availability_changed', '1'),
+  ('tg_availability_changed', 'আপনার ডোনেশন status {state} করা হয়েছে।'),
+  ('tg_enabled_password_changed', '1'),
+  ('tg_password_changed', 'আপনার {siteTitle} একাউন্টের পাসওয়ার্ড পরিবর্তন করা হয়েছে। আপনি না করে থাকলে এখনই পাসওয়ার্ড বদলে নিন।'),
+  ('tg_enabled_sms_turned_off', '1'),
+  ('tg_sms_turned_off', 'আপনার সকল SMS বন্ধ করা হয়েছে। আবার চালু করতে লিখুন /start-sms'),
+  ('tg_enabled_stop_notice', '1'),
+  ('tg_stop_notice', 'সকল SMS বন্ধ করতে লিখুন /stop-sms'),
   ('sms_stop_notice_threshold', '20'),
   ('sms_stop_notice', '(BN) সকল এসএমএস বন্ধ করতে ভিজিট- blood.iiuc.net/stop-sms'),
   ('sms_enabled_stop_notice', '1'),

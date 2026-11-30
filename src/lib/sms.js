@@ -369,7 +369,15 @@ async function countSmsAndMaybeSendStopNotice(db, settings, mobile, userId) {
   if (row.total - row.last_total < threshold) return;
   const msg = await renderSmsTemplate(db, settings, "sms_stop_notice", mobile);
   const r = await sendNotificationSms(db, settings, mobile, msg, "stop_notice");
-  if (r.sent) await db.prepare("UPDATE users SET sms_notice_last_total = ? WHERE id = ?").bind(row.total, userId).run();
+  if (r.sent) {
+    await db.prepare("UPDATE users SET sms_notice_last_total = ? WHERE id = ?").bind(row.total, userId).run();
+    // The same notice on Telegram (how to stop SMS from there), for a connected person.
+    const u = await db.prepare("SELECT * FROM users WHERE id = ? AND telegram_chat_id IS NOT NULL").bind(userId).first();
+    if (u) {
+      const { sendTelegramToUser } = await import("./telegramMessages.js");
+      await sendTelegramToUser({ DB: db }, settings, u, "stop_notice");
+    }
+  }
 }
 
 // OTP-specific send flow implementing the admin-configurable behaviour:

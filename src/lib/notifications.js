@@ -6,9 +6,16 @@ export const MAX_NOTIFICATIONS = 10;
 
 // "Someone is about to call you": written when a patient reveals a donor's
 // number. A is the caller's name, falling back to their username.
-export async function addCallAlert(db, settings, requester, donorId) {
+export async function addCallAlert(env, settings, requester, donorId) {
   const who = (requester.name || "").trim() || (requester.username_display || "").trim() || "একজন";
-  await addNotification(db, donorId, "call_alert", `${who} (${maskMobile(requester.mobile, settings)}) কিছুক্ষণের মধ্যে আপনাকে কল করতে পারেন।`);
+  const caller = `${who} (${maskMobile(requester.mobile, settings)})`;
+  await addNotification(env.DB, donorId, "call_alert", `${caller} কিছুক্ষণের মধ্যে আপনাকে কল করতে পারেন।`);
+  // Same alert on Telegram, if the donor is connected (one query for them).
+  const donor = await env.DB.prepare("SELECT * FROM users WHERE id = ? AND telegram_chat_id IS NOT NULL").bind(donorId).first();
+  if (donor) {
+    const { sendTelegramToUser } = await import("./telegramMessages.js");
+    await sendTelegramToUser(env, settings, donor, "call_alert", { caller });
+  }
 }
 
 export async function addNotification(db, userId, kind, text) {

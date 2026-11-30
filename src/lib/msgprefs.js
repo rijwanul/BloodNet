@@ -36,13 +36,28 @@ const PREF_KEY_BY_TYPE = {};
 for (const t of SMS_PREF_TYPES) for (const k of t.typeKeys) PREF_KEY_BY_TYPE[k] = t.key;
 
 export function parsePrefs(json) {
-  if (!json) return { sms_all_off: false, sms: {} };
+  const empty = { sms_all_off: false, sms: {}, tg_all_off: false, telegram: {} };
+  if (!json) return empty;
   try {
     const p = JSON.parse(json);
-    return { sms_all_off: !!p.sms_all_off, sms: p.sms && typeof p.sms === "object" ? p.sms : {} };
+    return {
+      sms_all_off: !!p.sms_all_off,
+      sms: p.sms && typeof p.sms === "object" ? p.sms : {},
+      tg_all_off: !!p.tg_all_off,
+      telegram: p.telegram && typeof p.telegram === "object" ? p.telegram : {},
+    };
   } catch {
-    return { sms_all_off: false, sms: {} };
+    return empty;
   }
+}
+
+// True when this person must NOT receive a Telegram message of this type:
+// they switched all Telegram messages off (/stop-notification, or the bot was
+// blocked), or that type. The two system types follow only the master switch.
+export function telegramBlockedByUser(prefsJson, typeKey) {
+  const p = parsePrefs(prefsJson);
+  if (p.tg_all_off) return true;
+  return p.telegram[typeKey] === false;
 }
 
 // True when this person must NOT receive an SMS of this type. OTP is never
@@ -69,17 +84,25 @@ export function visibleSmsTypes(settings, prefsJson, user = null) {
   }).map((t) => ({ key: t.key, label: t.label, hint: t.hint, enabled: p.sms[t.key] !== false }));
 }
 
-// Applies a partial update { smsAllOff?: bool, sms?: {key: bool} } and returns the new JSON string.
+// Applies a partial update { smsAllOff?, sms?: {key: bool}, tgAllOff?, telegram?: {key: bool} }
+// and returns the new JSON string. Fields not mentioned are kept as they were.
 export function applyPrefsUpdate(prefsJson, body) {
   const p = parsePrefs(prefsJson);
   if (body.smsAllOff !== undefined) p.sms_all_off = !!body.smsAllOff;
-  if (body.sms && typeof body.sms === "object") {
-    const known = new Set(SMS_PREF_TYPES.map((t) => t.key));
-    for (const [k, v] of Object.entries(body.sms)) {
+  if (body.tgAllOff !== undefined) p.tg_all_off = !!body.tgAllOff;
+  const apply = (target, update, known) => {
+    if (!update || typeof update !== "object") return;
+    for (const [k, v] of Object.entries(update)) {
       if (!known.has(k)) continue;
-      if (v === false) p.sms[k] = false;
-      else delete p.sms[k];
+      if (v === false) target[k] = false;
+      else delete target[k];
     }
-  }
+  };
+  apply(p.sms, body.sms, new Set(SMS_PREF_TYPES.map((t) => t.key)));
+  apply(p.telegram, body.telegram, new Set(TELEGRAM_PREF_KEYS));
   return JSON.stringify(p);
 }
+
+// Keys a person may switch for Telegram (kept here, not imported from
+// telegramMessages.js, to avoid a circular import).
+const TELEGRAM_PREF_KEYS = ["call_status", "donation_reminder", "eligibility_reopened", "eligibility_unknown_date", "call_alert", "availability_changed", "password_changed"];
