@@ -6,6 +6,7 @@ Assalamualaikum,
 
 **A free, open-source blood donor network that any organization or individual can launch in an afternoon.**
 
+[![Live site](https://img.shields.io/badge/live-bloodnet.app-b21e33.svg)](https://bloodnet.app)
 [![License: ISC](https://img.shields.io/badge/license-ISC-blue.svg)](LICENSE)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![D1 SQLite](https://img.shields.io/badge/database-D1%20(SQLite)-003B57?logo=sqlite&logoColor=white)](https://developers.cloudflare.com/d1/)
@@ -30,6 +31,8 @@ Assalamualaikum,
 ## About
 
 BloodNet is a Bengali-first, mobile-first web app that connects people who urgently need blood with donors who are ready to give it. Someone who needs blood picks a blood group and reaches suitable donors quickly. Donors stay in control of when they are available. Whoever runs the initiative manages everything from a built-in admin panel, including branding, so each deployment can look and feel like its own.
+
+**Want to see it working?** Visit our own live site, **[bloodnet.app](https://bloodnet.app)**, to try a functioning deployment before you set up your own.
 
 It runs entirely on Cloudflare's edge (Workers, D1 and KV) with plain HTML, CSS and JavaScript. There is no build step and no server to maintain, and a small initiative fits comfortably inside Cloudflare's free tier.
 
@@ -156,7 +159,7 @@ A few house rules: the interface is Bengali-first, the project stays dependency-
 
 Ideas we would love help with: structured locations and nearest-first matching (planned), automated tests, accessibility, speed on low-end phones and slow connections, and more languages.
 
-Found a security problem? Please do not open a public issue. Use GitHub's private vulnerability reporting on the **Security** tab, or contact the maintainer directly.
+Found a security problem? Please do not open a public issue. Email us privately at [contact@rijwanul.com](mailto:contact@rijwanul.com) or [bloodbag.org@gmail.com](mailto:bloodbag.org@gmail.com) instead.
 
 ### 2. Start your own initiative
 
@@ -171,7 +174,13 @@ You do not need our permission to build on BloodNet, and you do not have to star
 
 If you are an individual or organization in Bangladesh and want to run an initiative under our domain, we are happy to provide you a subdomain such as `RoktoData.bloodnet.app`.
 
-Open an issue titled **"Subdomain request: YourName"** and tell us who you are, the area you plan to serve, and how we can reach you. We will reply and sort out the technical setup together.
+Email [contact@rijwanul.com](mailto:contact@rijwanul.com) or [bloodbag.org@gmail.com](mailto:bloodbag.org@gmail.com), or open an issue titled **"Subdomain request: YourName"**. Tell us who you are, the area you plan to serve, and how we can reach you. We will reply and sort out the technical setup together.
+
+## Contact
+
+- Live site: [bloodnet.app](https://bloodnet.app)
+- Email: [contact@rijwanul.com](mailto:contact@rijwanul.com) or [bloodbag.org@gmail.com](mailto:bloodbag.org@gmail.com)
+- Questions and ideas: [open an issue](https://github.com/rijwanul/BloodNet/issues)
 
 ## Inspiration and credits
 
