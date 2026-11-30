@@ -212,8 +212,8 @@ export async function handleUserCreate(request, env) {
     .bind(mobile, passwordHash, body.name || null, body.isDonor ? 1 : 0, isValidBloodGroup(body.bloodGroup) ? body.bloodGroup : null, mustChange, randomSlug.toLowerCase(), randomSlug, donorbdRegistered ? 1 : 0, nowIso(), nowIso())
     .run();
 
-  const { sendNotificationSms, fillTemplate } = await import("../lib/sms.js");
-  const msg = fillTemplate(settings.sms_account_created_import, { password }, settings);
+  const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
+  const msg = await renderSmsTemplate(env.DB, settings, "sms_account_created_import", mobile, { password });
   await sendNotificationSms(env.DB, settings, mobile, msg, "account_created_import");
 
   await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `নতুন ইউজার তৈরি করেছেন: ${mobile}` });
@@ -343,10 +343,11 @@ export async function handleUserBulkAction(request, env) {
     // Inform each affected account holder by SMS so a password reset never
     // happens silently from their point of view.
     const settings = await getSettings(env.DB);
-    const { sendNotificationSms, fillTemplate } = await import("../lib/sms.js");
+    const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
     const { results: targets } = await env.DB.prepare(`SELECT mobile FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
-    const msg = fillTemplate(settings.sms_password_reset_by_admin, { password: newPassword }, settings);
     for (const t of targets) {
+      // rendered per recipient: {state}/{toggle} depend on who receives it
+      const msg = await renderSmsTemplate(env.DB, settings, "sms_password_reset_by_admin", t.mobile, { password: newPassword });
       await sendNotificationSms(env.DB, settings, t.mobile, msg, "password_reset");
     }
   } else {
@@ -377,7 +378,7 @@ export async function handleUsersImport(request, env) {
   let created = 0;
   const errors = [];
   const settings = await getSettings(env.DB);
-  const { sendNotificationSms, fillTemplate } = await import("../lib/sms.js");
+  const { sendNotificationSms, renderSmsTemplate } = await import("../lib/sms.js");
   const baseUrl = new URL(request.url).origin;
 
   for (const row of rows) {
@@ -394,7 +395,7 @@ export async function handleUsersImport(request, env) {
       )
       .bind(mobile, passwordHash, row.name || null, isValidBloodGroup(row.bloodGroup) ? row.bloodGroup : null, row.isDonor === "1" || row.isDonor === "true" ? 1 : 0, requireChangeOnLogin ? 1 : 0, randomSlug.toLowerCase(), randomSlug, donorbdRegistered ? 1 : 0, nowIso(), nowIso())
       .run();
-    const msg = fillTemplate(settings.sms_account_created_import, { password }, settings);
+    const msg = await renderSmsTemplate(env.DB, settings, "sms_account_created_import", mobile, { password });
     await sendNotificationSms(env.DB, settings, mobile, msg, "account_created_import");
     created++;
   }
@@ -436,6 +437,7 @@ export async function handleSmsSettingsGet(request, env) {
     sms_eligibility_change_by_call: settings.sms_eligibility_change_by_call,
     sms_donation_reminder: settings.sms_donation_reminder,
     sms_eligibility_reopened: settings.sms_eligibility_reopened,
+    sms_eligibility_unknown_date: settings.sms_eligibility_unknown_date,
     otp_test_mode: settings.otp_test_mode === "1",
     manual_otp: settings.manual_otp,
     greensms_api_key: settings.greensms_api_key,
@@ -446,6 +448,11 @@ export async function handleSmsSettingsGet(request, env) {
     sms_enabled_eligibility_change_by_call: settings.sms_enabled_eligibility_change_by_call !== "0",
     sms_enabled_donation_reminder: settings.sms_enabled_donation_reminder !== "0",
     sms_enabled_eligibility_reopened: settings.sms_enabled_eligibility_reopened !== "0",
+    sms_enabled_eligibility_unknown_date: settings.sms_enabled_eligibility_unknown_date === "1",
+    eligibility_reopen_delay_days: settings.eligibility_reopen_delay_days || "15",
+    eligibility_reopen_repeat_days: settings.eligibility_reopen_repeat_days || "15",
+    eligibility_reminder_max: settings.eligibility_reminder_max || "3",
+    sms_batch_per_run: settings.sms_batch_per_run || "8",
     sms_daily_limit_user_initiated: settings.sms_daily_limit_user_initiated || "3",
     sms_daily_limit_system: settings.sms_daily_limit_system || "3",
     sms_over_limit_otp_message: settings.sms_over_limit_otp_message || "আপনার দৈনিক এসএমএস লিমিট শেষ হয়েছে। 01883-600680 নাম্বারে কল করুন",
@@ -456,13 +463,28 @@ export async function handleSmsSettingsUpdate(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");
   if (resp) return resp;
   const body = await readJson(request);
-  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
+  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
   const patch = {};
   for (const k of allowed) if (typeof body[k] === "string") patch[k] = body[k];
   if (body.otp_test_mode !== undefined) patch.otp_test_mode = body.otp_test_mode ? "1" : "0";
   for (const k of ["sms_enabled_account_created_self", "sms_enabled_account_created_import", "sms_enabled_otp", "sms_enabled_password_reset", "sms_enabled_eligibility_change_by_call", "sms_enabled_donation_reminder", "sms_enabled_eligibility_reopened"]) {
     if (body[k] !== undefined) patch[k] = body[k] ? "1" : "0";
   }
+  // The unknown-date reminder is OFF by default. Its clock starts the moment
+  // the admin turns it on (so nobody gets a reminder for a backlog built up
+  // while it was off); turning it off clears the clock, so on-off-on starts again.
+  if (body.sms_enabled_eligibility_unknown_date !== undefined) {
+    const turnOn = !!body.sms_enabled_eligibility_unknown_date;
+    const wasOn = (await getSettings(env.DB)).sms_enabled_eligibility_unknown_date === "1";
+    patch.sms_enabled_eligibility_unknown_date = turnOn ? "1" : "0";
+    if (turnOn && !wasOn) patch.eligibility_unknown_date_since = nowIso();
+    if (!turnOn) patch.eligibility_unknown_date_since = "";
+  }
+  for (const k of ["eligibility_reopen_delay_days", "eligibility_reopen_repeat_days"]) {
+    if (body[k] !== undefined) patch[k] = String(Math.max(0, parseInt(body[k], 10) || 0));
+  }
+  if (body.eligibility_reminder_max !== undefined) patch.eligibility_reminder_max = String(Math.max(0, parseInt(body.eligibility_reminder_max, 10) || 0));
+  if (body.sms_batch_per_run !== undefined) patch.sms_batch_per_run = String(Math.min(30, Math.max(1, parseInt(body.sms_batch_per_run, 10) || 8)));
   if (body.sms_daily_limit_user_initiated !== undefined) patch.sms_daily_limit_user_initiated = String(Math.max(0, parseInt(body.sms_daily_limit_user_initiated, 10) || 0));
   if (body.sms_daily_limit_system !== undefined) patch.sms_daily_limit_system = String(Math.max(0, parseInt(body.sms_daily_limit_system, 10) || 0));
   await setSettings(env.DB, patch);
@@ -470,7 +492,7 @@ export async function handleSmsSettingsUpdate(request, env) {
   return ok({ updated: true });
 }
 
-const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened"];
+const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date"];
 
 export async function handleSmsTest(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");
@@ -481,14 +503,18 @@ export async function handleSmsTest(request, env) {
   if (!SMS_TEMPLATE_KEYS.includes(body.templateKey)) return err("সঠিক টেমপ্লেট নির্বাচন করুন");
 
   const settings = await getSettings(env.DB);
-  const { sendNotificationSms, fillTemplate } = await import("../lib/sms.js");
+  const { sendNotificationSms, fillTemplate, buildSmsVars } = await import("../lib/sms.js");
+  // Sample values for the variables an event would normally supply; state and
+  // toggle come from the real recipient when they are a registered donor,
+  // otherwise a sample (ON / OFF) so the preview never shows them empty.
   const sample = {
-    siteTitle: settings.site_title || "Blood Network",
     password: "test1234",
     otp: "123456",
     status: "রক্ত দিতে পারবে না (দূরে আছেন)",
   };
-  const message = fillTemplate(settings[body.templateKey], sample, settings);
+  const vars = await buildSmsVars(env.DB, settings, mobile, sample);
+  if (!vars.state) { vars.state = "ON"; vars.toggle = "OFF"; }
+  const message = fillTemplate(settings[body.templateKey], vars, settings);
   // Test sends intentionally bypass the per-type on/off toggle (no typeKey
   // passed) so an admin can verify the gateway even while a category is
   // switched off for real traffic.
@@ -608,8 +634,6 @@ export async function handleSiteSettingsGet(request, env) {
     welcome_subheading: settings.welcome_subheading,
     welcome_small_text: settings.welcome_small_text,
     eligibility_wait_months: settings.eligibility_wait_months,
-    eligibility_reopen_delay_days: settings.eligibility_reopen_delay_days || "15",
-    eligibility_reopen_repeat_days: settings.eligibility_reopen_repeat_days || "15",
     self_deletion_enabled: settings.self_deletion_enabled === "1",
     session_days: settings.session_days || "90",
     show_seek_option: settings.show_seek_option !== "0",
@@ -648,8 +672,6 @@ export async function handleSiteSettingsUpdate(request, env) {
     if (typeof body[k] === "string") patch[k] = body[k];
   }
   if (body.eligibility_wait_months !== undefined) patch.eligibility_wait_months = String(parseInt(body.eligibility_wait_months, 10) || 0);
-  if (body.eligibility_reopen_delay_days !== undefined) patch.eligibility_reopen_delay_days = String(Math.max(0, parseInt(body.eligibility_reopen_delay_days, 10) || 0));
-  if (body.eligibility_reopen_repeat_days !== undefined) patch.eligibility_reopen_repeat_days = String(Math.max(0, parseInt(body.eligibility_reopen_repeat_days, 10) || 0));
   if (body.self_deletion_enabled !== undefined) patch.self_deletion_enabled = body.self_deletion_enabled ? "1" : "0";
   if (body.session_days !== undefined) patch.session_days = String(Math.max(1, parseInt(body.session_days, 10) || 90));
   if (body.show_seek_option !== undefined) patch.show_seek_option = body.show_seek_option ? "1" : "0";

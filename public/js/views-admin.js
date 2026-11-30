@@ -904,6 +904,20 @@ ViewsAdmin.smsSettings = async function (view) {
   limitCard.appendChild(h("div", { class: "field" }, [h("label", {}, "লিমিট শেষ হলে OTP পেজে যে মেসেজ দেখানো হবে"), overLimitMsgField]));
   content.appendChild(limitCard);
 
+  // ---- reminders to OFF donors ----
+  const remCard = h("div", { class: "card stack" });
+  remCard.appendChild(h("h3", {}, "OFF ডোনারদের রিমাইন্ডার"));
+  remCard.appendChild(h("p", { class: "small muted" }, "যে ডোনার নিজে OFF রেখেছেন (অথবা নতুন যোগ হয়ে এখনো ON করেননি), তাঁকে ON করার জন্য মনে করিয়ে দেওয়া হয়। শেষ রক্তদানের পর নির্ধারিত সময় (সাইট সেটিংসের এলিজিবিলিটি সময়) পার হলে তবেই রিমাইন্ডার যায়।"));
+  const remDelay = h("input", { type: "number", min: "0" }); remDelay.value = s.eligibility_reopen_delay_days || "15";
+  remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "OFF করার কত দিন পর প্রথম রিমাইন্ডার"), remDelay]));
+  const remRepeat = h("input", { type: "number", min: "0" }); remRepeat.value = s.eligibility_reopen_repeat_days || "15";
+  remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "এরপর কত দিন পর পর আবার"), remRepeat]));
+  const remMax = h("input", { type: "number", min: "0" }); remMax.value = s.eligibility_reminder_max || "3";
+  remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "সর্বোচ্চ কতবার রিমাইন্ডার"), remMax, h("div", { class: "field-hint" }, "একটানা OFF থাকার সময়ে এতবার যাওয়ার পর আর যাবে না। ডোনার ON করলে বা নতুন করে OFF করলে গোনা আবার ০ থেকে শুরু হয়। ০ দিলে রিমাইন্ডার বন্ধ।")]));
+  const remBatch = h("input", { type: "number", min: "1", max: "30" }); remBatch.value = s.sms_batch_per_run || "8";
+  remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি ৫ মিনিটে সর্বোচ্চ কতজনকে এই ধরনের এসএমএস"), remBatch, h("div", { class: "field-hint" }, "Cloudflare ফ্রি প্ল্যানের সীমার জন্য ছোট রাখা ভালো (ডিফল্ট ৮)। বেশি জমে গেলে পরের রানগুলোতে ধীরে ধীরে চলে যাবে।")]));
+  content.appendChild(remCard);
+
   // ---- per-type on/off toggles ----
   const toggleCard = h("div", { class: "card stack" });
   toggleCard.appendChild(h("h3", {}, "কোন এসএমএস পাঠানো হবে"));
@@ -914,7 +928,8 @@ ViewsAdmin.smsSettings = async function (view) {
     ["sms_enabled_password_reset", "এডমিন কর্তৃক পাসওয়ার্ড রিসেট"],
     ["sms_enabled_eligibility_change_by_call", "কলের কারণে এলিজিবিলিটি পরিবর্তন"],
     ["sms_enabled_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার"],
-    ["sms_enabled_eligibility_reopened", "এলিজিবিলিটি পুনরায় শুরু (মেয়াদ শেষ/স্থগিত থেকে চালু)"],
+    ["sms_enabled_eligibility_reopened", "ON করার রিমাইন্ডার (স্থগিত শেষ হয়ে ON হলে, অথবা OFF ডোনারকে)"],
+    ["sms_enabled_eligibility_unknown_date", "রক্তদানের তারিখ জানা নেই এমন OFF ডোনারকে রিমাইন্ডার (ডিফল্ট বন্ধ)"],
   ];
   const toggleChecks = {};
   TOGGLE_TYPES.forEach(([key, label]) => {
@@ -929,22 +944,42 @@ ViewsAdmin.smsSettings = async function (view) {
   });
   content.appendChild(toggleCard);
 
+  // ---- variables (the same set works in EVERY template below) ----
+  // Keep in sync with SMS_VARIABLES / buildSmsVars in src/lib/sms.js.
+  const SMS_VARIABLES = [
+    ["siteTitle", "সাইটের নাম। সবসময় মান থাকে।"],
+    ["state", "ডোনারের বর্তমান ডোনেশন status: ON অথবা OFF। যিনি ডোনার নন তাঁর জন্য ফাঁকা।"],
+    ["toggle", "state-এর উল্টো: state ON হলে OFF, OFF হলে ON। যেমন \"ডোনেশন status: {state}। {toggle} করতে ভিজিট-…\""],
+    ["otp", "OTP কোড। শুধু OTP মেসেজে মান থাকে, অন্য মেসেজে ফাঁকা।"],
+    ["password", "নতুন পাসওয়ার্ড। শুধু একাউন্ট তৈরি (ইম্পোর্ট) আর পাসওয়ার্ড রিসেট মেসেজে মান থাকে, অন্যগুলোতে ফাঁকা।"],
+    ["status", "কলের ষ্ট্যাটাস (যেমন \"রক্ত দিতে পারবেন\")। শুধু কলের কারণে এলিজিবিলিটি পরিবর্তন মেসেজে মান থাকে, অন্যগুলোতে ফাঁকা।"],
+  ];
+  const varsCard = h("div", { class: "card stack" });
+  varsCard.appendChild(h("h3", {}, "এসএমএসে ব্যবহারযোগ্য ভ্যারিয়েবল"));
+  varsCard.appendChild(h("p", { class: "small muted" }, "নিচের যেকোনো মেসেজে যেকোনো ভ্যারিয়েবল লেখা যায়। যে মেসেজে ভ্যারিয়েবলটির মান নেই, সেখানে সেটা ফাঁকা হয়ে যায় (কখনো {…} সহ দেখায় না)। বানান ভুল করলে (যেমন {stat}) সেটা হুবহু {stat} হয়েই যাবে, তাই টেস্ট এসএমএস পাঠিয়ে দেখে নিন।"));
+  SMS_VARIABLES.forEach(([name, desc]) => {
+    varsCard.appendChild(h("div", { class: "small" }, [h("b", {}, "{" + name + "}"), " - " + desc]));
+  });
+  content.appendChild(varsCard);
+
   // ---- templates ----
   const templatesCard = h("div", { class: "card stack" });
   const templates = [
-    ["sms_account_created_self", "একাউন্ট তৈরি (নিজে)", ["siteTitle"]],
-    ["sms_account_created_import", "একাউন্ট তৈরি (ইম্পোর্ট করা)", ["password"]],
-    ["sms_otp", "OTP মেসেজ", ["otp"]],
-    ["sms_password_reset_by_admin", "এডমিন কর্তৃক পাসওয়ার্ড রিসেট", ["password"]],
-    ["sms_eligibility_change_by_call", "কলের কারণে এলিজিবিলিটি পরিবর্তন", ["status"]],
-    ["sms_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার", ["siteTitle"]],
-    ["sms_eligibility_reopened", "এলিজিবিলিটি পুনরায় শুরু (মেয়াদ শেষ/স্থগিত থেকে চালু)", ["siteTitle"]],
+    ["sms_account_created_self", "একাউন্ট তৈরি (নিজে)"],
+    ["sms_account_created_import", "একাউন্ট তৈরি (ইম্পোর্ট করা)"],
+    ["sms_otp", "OTP মেসেজ"],
+    ["sms_password_reset_by_admin", "এডমিন কর্তৃক পাসওয়ার্ড রিসেট"],
+    ["sms_eligibility_change_by_call", "কলের কারণে এলিজিবিলিটি পরিবর্তন"],
+    ["sms_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার"],
+    ["sms_eligibility_reopened", "ON করার রিমাইন্ডার (স্থগিত শেষ হয়ে ON হলে, এবং শেষ তারিখ জানা OFF ডোনারদের রিমাইন্ডার)"],
+    ["sms_eligibility_unknown_date", "রক্তদানের তারিখ জানা নেই এমন OFF ডোনারদের রিমাইন্ডার"],
   ];
+  const varsHint = "ভ্যারিয়েবল (সব মেসেজে ব্যবহার করা যায়): " + SMS_VARIABLES.map(([name]) => "{" + name + "}").join(", ");
   const fields = {};
-  templates.forEach(([key, label, vars]) => {
+  templates.forEach(([key, label]) => {
     const f = h("textarea", {}); f.value = s[key] || "";
     fields[key] = f;
-    templatesCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), f, h("div", { class: "field-hint" }, `ভ্যারিয়েবল: ${vars.map((v) => "{" + v + "}").join(", ")}`)]));
+    templatesCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), f, h("div", { class: "field-hint" }, varsHint)]));
   });
   content.appendChild(templatesCard);
 
@@ -956,6 +991,8 @@ ViewsAdmin.smsSettings = async function (view) {
       greensms_api_key: apiKeyField.value, manual_otp: manualOtp.value, otp_test_mode: testModeCb.checked,
       sms_daily_limit_user_initiated: userLimitField.value, sms_daily_limit_system: systemLimitField.value,
       sms_over_limit_otp_message: overLimitMsgField.value,
+      eligibility_reopen_delay_days: remDelay.value, eligibility_reopen_repeat_days: remRepeat.value,
+      eligibility_reminder_max: remMax.value, sms_batch_per_run: remBatch.value,
     };
     Object.entries(fields).forEach(([k, f]) => (payload[k] = f.value));
     Object.entries(toggleChecks).forEach(([k, cb]) => (payload[k] = cb.checked));
@@ -1137,17 +1174,6 @@ ViewsAdmin.siteSettings = async function (view) {
   const waitMonths = h("input", { type: "number", min: "0" }); waitMonths.value = s.eligibility_wait_months;
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "এলিজিবিলিটি টাইমলাইন (মাস, ০ = ম্যানুয়াল)"), waitMonths]));
 
-  const reopenDelayDays = h("input", { type: "number", min: "0" }); reopenDelayDays.value = s.eligibility_reopen_delay_days || "15";
-  card.appendChild(h("div", { class: "field" }, [
-    h("label", {}, "ম্যানুয়ালি বন্ধ করার কতদিন পর প্রথম রিমাইন্ডার এসএমএস পাঠানো যাবে (দিন)"),
-    reopenDelayDays,
-  ]));
-  const reopenRepeatDays = h("input", { type: "number", min: "0" }); reopenRepeatDays.value = s.eligibility_reopen_repeat_days || "15";
-  card.appendChild(h("div", { class: "field" }, [
-    h("label", {}, "প্রতি কতদিন পর পর রিমাইন্ডার এসএমএস পুনরায় পাঠানো যাবে (দিন)"),
-    reopenRepeatDays,
-  ]));
-
   const whatsappMsgField = h("textarea", {});
   whatsappMsgField.value = s.whatsapp_seek_message || "";
   card.appendChild(h("div", { class: "field" }, [
@@ -1274,7 +1300,7 @@ ViewsAdmin.siteSettings = async function (view) {
   saveBtn.onclick = async () => {
     const avatarList = avatarsField.value.split("\n").map((s) => s.trim()).filter(Boolean);
     const payload = {
-      eligibility_wait_months: waitMonths.value, eligibility_reopen_delay_days: reopenDelayDays.value, eligibility_reopen_repeat_days: reopenRepeatDays.value,
+      eligibility_wait_months: waitMonths.value,
       whatsapp_seek_message: whatsappMsgField.value,
       self_deletion_enabled: delCb.checked, session_days: sessionDays.value,
       show_seek_option: seekCb.checked, show_join_option: joinCb.checked, show_logout_button: logoutCb.checked, profile_share_base_url: shareBaseField.value,

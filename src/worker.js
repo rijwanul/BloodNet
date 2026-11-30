@@ -10,7 +10,7 @@ import * as admin from "./handlers/admin.js";
 import * as telegram from "./handlers/telegram.js";
 import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
-import { runDonationReminderSweep, runActivityLogAutoPurge, runSmsDailyReset, runEligibilityReopenSweep, runEligibilitySnoozeWakeSweep } from "./lib/scheduled.js";
+import { runDonationReminderSweep, runActivityLogAutoPurge, runSmsDailyReset, runEligibilitySweeps } from "./lib/scheduled.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -55,8 +55,7 @@ export default {
     ctx.waitUntil(runDonationReminderSweep(env));
     ctx.waitUntil(runActivityLogAutoPurge(env));
     ctx.waitUntil(runSmsDailyReset(env));
-    ctx.waitUntil(runEligibilityReopenSweep(env));
-    ctx.waitUntil(runEligibilitySnoozeWakeSweep(env));
+    ctx.waitUntil(runEligibilitySweeps(env));
   },
 };
 
@@ -260,7 +259,7 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/auth/change-password" && method === "POST") return auth.handleChangePassword(request, env);
 
   // ---- SEEK (রক্ত দরকার) ----
-  if (path === "/api/seek/count" && method === "GET") return seek.handleSeekCount(request, env);
+  if (path === "/api/seek/count" && method === "GET") return seek.handleSeekCount(request, env, ctx);
   if (path === "/api/seek/state" && method === "GET") return seek.handleSeekState(request, env);
   if (path === "/api/seek/lock" && method === "POST") return seek.handleSeekLock(request, env);
   if (path === "/api/seek/prefetch" && method === "POST") return seek.handleSeekPrefetch(request, env, ctx);
@@ -274,6 +273,7 @@ async function routeApi(request, env, path, ctx) {
   // ---- DONOR self-service (আমার অবস্থা) ----
   if (path === "/api/donor/status" && method === "GET") return donor.handleDonorStatus(request, env);
   if (path === "/api/donor/dismiss-eligibility-note" && method === "POST") return donor.handleDismissEligibilityNote(request, env);
+  if (path === "/api/donor/dismiss-date-chip" && method === "POST") return donor.handleDismissDateChip(request, env);
   if (path === "/api/donor/eligibility" && method === "POST") return donor.handleDonorEligibility(request, env);
   if (path === "/api/donor/dismiss-donation-prompt" && method === "POST") return donor.handleDonorDismissDonationPrompt(request, env);
   if (path === "/api/donor/mode-off" && method === "POST") return donor.handleDonorModeOff(request, env);
@@ -284,7 +284,7 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/donor/change-location" && method === "POST") return donor.handleDonorChangeLocation(request, env);
 
   // ---- PROFILE ----
-  if (path === "/api/profile/me" && method === "GET") return profile.handleProfileMe(request, env);
+  if (path === "/api/profile/me" && method === "GET") return profile.handleProfileMe(request, env, ctx);
   if (path === "/api/profile/edit" && method === "PUT") return profile.handleProfileEdit(request, env);
   if (path === "/api/profile/become-donor" && method === "POST") return profile.handleBecomeDonor(request, env);
   if (path === "/api/profile/username/check" && method === "GET") return profile.handleUsernameCheck(request, env);
@@ -295,7 +295,7 @@ async function routeApi(request, env, path, ctx) {
   if (seg[2] === "donations" && seg[3] && method === "PUT") return profile.handleDonationEdit(request, env, seg[3]);
   if (seg[2] === "donations" && seg[3] && method === "DELETE") return profile.handleDonationDelete(request, env, seg[3]);
   if (path === "/api/profile/delete" && method === "POST") return profile.handleProfileDelete(request, env);
-  if (seg[1] === "u" && seg[2] && method === "GET") return profile.handlePublicProfile(request, env, decodeURIComponent(seg[2]));
+  if (seg[1] === "u" && seg[2] && method === "GET") return profile.handlePublicProfile(request, env, decodeURIComponent(seg[2]), ctx);
 
   // ---- CALLS ----
   if (path === "/api/calls/history" && method === "GET") return calls.handleCallHistory(request, env);

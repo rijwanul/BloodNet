@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS users (
   sms_system_limit_override INTEGER DEFAULT NULL,              -- admin per-user override of the site-wide daily limit; NULL = use site default
   sms_highest_daily_count  INTEGER NOT NULL DEFAULT 0,         -- this number's highest-ever single-day SMS total since the last monthly/manual reset
   sms_highest_daily_date   TEXT DEFAULT NULL,                  -- which date achieved sms_highest_daily_count
+  eligibility_reminder_count INTEGER NOT NULL DEFAULT 0,      -- reminders sent in the current OFF period; reset when the donor turns ON or deliberately turns OFF
+  wake_sms_pending       INTEGER NOT NULL DEFAULT 0,          -- 1 = a pause ended by itself and the "ON again" SMS is still to be sent (claimed atomically before sending)
+  date_chip_dismissed_at TEXT DEFAULT NULL,                   -- when the home-page "last donation date" chip was dismissed (hidden for 30 days)
+  date_chip_dismissed_date TEXT DEFAULT NULL,                 -- the last_donation_date value at dismissal ('' = unknown); a different date shows the chip again
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -258,6 +262,11 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('sms_enabled_eligibility_reopened', '1'),
   ('eligibility_reopen_delay_days', '15'),
   ('eligibility_reopen_repeat_days', '15'),
+  ('eligibility_reminder_max', '3'),
+  ('sms_batch_per_run', '8'),
+  ('sms_eligibility_unknown_date', '({siteTitle}) আপনার সর্বশেষ রক্তদানের তারিখ জানা নেই। আপডেট করে নিন, রক্তদানের জন্য প্রস্তুত থাকলে ON করুন।'),
+  ('sms_enabled_eligibility_unknown_date', '0'),
+  ('eligibility_unknown_date_since', ''),
   ('whatsapp_seek_message', 'আসসালামুআলাইকুম। আশা করি ভালো আছেন। {bloodGroup} রক্তদাতা খুঁজছিলাম। আপনি কি এভেইলেবল আছেন?'),
   ('sms_daily_limit_user_initiated', '3'),
   ('sms_daily_limit_system', '3'),

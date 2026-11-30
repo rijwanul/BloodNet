@@ -36,6 +36,31 @@ ViewsAccount.quick = async function (view) {
     view.appendChild(banner);
   }
 
+  // Stack of home-page notifications. Today: the last-donation-date chip.
+  // It stays hidden for 30 days after the donor dismisses it, unless the
+  // date changes (decided on the server: status.dateChipVisible).
+  if (status.dateChipVisible !== false) {
+    const known = !!status.lastDonationDate;
+    const chip = h("div", { class: "banner banner--dismissible banner--chip" }, [
+      h("span", {}, known
+        ? `আপনার সর্বশেষ রক্তদানের তারিখ: ${bnDate(status.lastDonationDate)}`
+        : "সর্বশেষ রক্তদানের তারিখ আপডেট করতে ক্লিক করুন"),
+    ]);
+    const updateBtn = h("button", { type: "button", class: "btn btn-sm btn-outline banner__action", onclick: () => {
+      const target = document.getElementById("donation-section");
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.add("flash-highlight");
+      setTimeout(() => target.classList.remove("flash-highlight"), 2000);
+    } }, "আপডেট");
+    const closeBtn = h("button", { type: "button", class: "banner__dismiss", "aria-label": "বন্ধ করুন", onclick: () => {
+      chip.remove();
+      API.post("/api/donor/dismiss-date-chip", {}).catch(() => {});
+    } }, icon("x", "small"));
+    chip.appendChild(h("span", { class: "banner__actions" }, [updateBtn, closeBtn]));
+    view.appendChild(chip);
+  }
+
   for (const key of order) {
     await sections[key](view, status);
   }
@@ -175,7 +200,7 @@ async function renderNoteSection(view, status) {
 }
 
 async function renderDonationPromptSection(view, status) {
-  const donCard = h("div", { class: "card stack" });
+  const donCard = h("div", { class: "card stack", id: "donation-section" });
   donCard.appendChild(h("h3", {}, "রক্তদান করেছেন?"));
   if (status.pendingDonationPrompt) {
     donCard.appendChild(h("p", { class: "small muted" }, "সাম্প্রতিক একটি কলে আপনি জানিয়েছিলেন যে রক্ত দিতে পারবেন। রক্তদান হয়ে থাকলে নিচে তথ্য দিন।"));

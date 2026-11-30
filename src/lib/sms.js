@@ -55,6 +55,45 @@ async function sendViaGreenSms(apiKey, mobile, message) {
   return { raw: text, entries };
 }
 
+// The variables EVERY SMS template can use. All of them are available in all
+// templates (a variable is not tied to one particular SMS); one that has no
+// meaningful value for the SMS being sent is simply empty. Keep this list in
+// sync with the legend in the admin SMS settings page (public/js/views-admin.js).
+//   siteTitle - the site name (always)
+//   state     - the recipient's current donor availability, "ON" or "OFF"
+//               (empty when the recipient is not a donor / not registered)
+//   toggle    - the opposite of state: "OFF" when state is ON, else "ON"
+//   otp       - the one-time code (only the OTP SMS has one)
+//   password  - the new password (only account-created / import / reset SMS)
+//   status    - the call outcome label (only the call-status SMS)
+export const SMS_VARIABLES = ["siteTitle", "state", "toggle", "otp", "password", "status"];
+
+// Builds the full variable set for one SMS to one recipient. Always returns
+// every variable in SMS_VARIABLES (empty string when there is no value), so a
+// template using any of them never shows a raw "{name}" to the recipient.
+// `extra` carries the values the calling event knows (otp, password, status).
+// state/toggle come from the recipient's CURRENT row, so callers should send
+// the SMS after they have updated the donor's eligibility.
+export async function buildSmsVars(db, settings, mobile, extra = {}) {
+  let state = "";
+  let toggle = "";
+  if (mobile) {
+    const row = await db.prepare("SELECT is_donor, eligibility_status FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
+    if (row && row.is_donor) {
+      const on = row.eligibility_status === "on";
+      state = on ? "ON" : "OFF";
+      toggle = on ? "OFF" : "ON";
+    }
+  }
+  return { siteTitle: settings.site_title || "", state, toggle, otp: "", password: "", status: "", ...extra };
+}
+
+// Renders the template stored under settings[templateKey] for this recipient.
+export async function renderSmsTemplate(db, settings, templateKey, mobile, extra = {}) {
+  const vars = await buildSmsVars(db, settings, mobile, extra);
+  return fillTemplate(settings[templateKey], vars, settings);
+}
+
 // Fills {placeholder} tokens in an SMS template. siteTitle is ALWAYS
 // available regardless of what the caller passes (individual call sites
 // used to forget to include it, which is why {siteTitle} sometimes showed
@@ -190,7 +229,7 @@ export async function dispatchOtp(db, settings, mobile, code) {
     });
     return { mode: "test" };
   }
-  const message = fillTemplate(settings.sms_otp, { otp: code }, settings);
+  const message = await renderSmsTemplate(db, settings, "sms_otp", mobile, { otp: code });
   const result = await sendNotificationSms(db, settings, mobile, message, "otp");
   if (result.reason === "over_limit") {
     // Distinct from a generic send failure - the frontend shows the

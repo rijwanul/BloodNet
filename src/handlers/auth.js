@@ -1,7 +1,7 @@
 import { ok, err, readJson, isValidBdMobile, genOtp, hashPassword, verifyPassword, nowIso } from "../lib/util.js";
 import { getSettings, settingInt } from "../lib/settings.js";
 import { storeOtp, verifyOtp } from "../lib/kvstore.js";
-import { dispatchOtp, sendNotificationSms, fillTemplate } from "../lib/sms.js";
+import { dispatchOtp, sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
 import { genAndClaimRandomSlug } from "../lib/donorbd.js";
@@ -83,7 +83,7 @@ export async function handleRegister(request, env) {
     .run();
   const userId = res.meta.last_row_id;
 
-  const msg = fillTemplate(settings.sms_account_created_self, { siteTitle: settings.site_title }, settings);
+  const msg = await renderSmsTemplate(env.DB, settings, "sms_account_created_self", mobile);
   await sendNotificationSms(env.DB, settings, mobile, msg, "account_created_self");
   await logActivity(env.DB, { actorLabel: mobile, category: "account", actionText: `নতুন একাউন্ট তৈরি হয়েছে (${mobile})` });
 
