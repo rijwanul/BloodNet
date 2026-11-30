@@ -19,3 +19,55 @@ export async function addNotification(db, userId, kind, text) {
     .bind(userId, userId, MAX_NOTIFICATIONS)
     .run();
 }
+
+// ---------------------------------------------------------------------
+// "Update your last donation date" reminder. It is an ordinary stored
+// notification (kind "date_reminder"): it shows on the home page and on the
+// notifications page, can be dismissed (stays in the history), and is removed
+// by "Clear all" like any other.
+//
+// When a new one is created: a donor has none yet, and the reminder is not
+// being held back by an earlier dismissal. A dismissal (or Clear all) holds it
+// back for DATE_CHIP_HIDE_DAYS days, unless the donation date changes, which
+// brings it back at once. The held-back state lives in users.date_chip_dismissed_*.
+// ---------------------------------------------------------------------
+export const DATE_CHIP_HIDE_DAYS = 30;
+const BN_MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগষ্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
+const toBn = (v) => String(v).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d]);
+
+export function dateChipVisible(user) {
+  if (!user.date_chip_dismissed_at) return true;
+  const current = user.last_donation_date || "";
+  if ((user.date_chip_dismissed_date || "") !== current) return true;
+  const dismissed = new Date(user.date_chip_dismissed_at.replace(" ", "T") + "Z").getTime();
+  if (!Number.isFinite(dismissed)) return true;
+  return Date.now() - dismissed >= DATE_CHIP_HIDE_DAYS * 86400 * 1000;
+}
+
+export function dateReminderText(lastDonationDate) {
+  if (!lastDonationDate) return "সর্বশেষ রক্তদানের তারিখ আপডেট করতে ক্লিক করুন";
+  const [y, m, d] = String(lastDonationDate).slice(0, 10).split("-").map(Number);
+  return `আপনার সর্বশেষ রক্তদানের তারিখ: ${toBn(String(d).padStart(2, "0"))} ${BN_MONTHS[m - 1]} ${toBn(y)}`;
+}
+
+// Makes sure a donor has the reminder when they should (see above). Cheap: one
+// query when nothing needs doing. Call before listing a donor's notifications.
+export async function ensureDateReminder(db, user) {
+  if (!user || !user.is_donor || user.deleted) return;
+  if (!dateChipVisible(user)) return;
+  const text = dateReminderText(user.last_donation_date);
+  const existing = await db
+    .prepare("SELECT id, text FROM notifications WHERE user_id = ? AND kind = 'date_reminder' AND dismissed_at IS NULL ORDER BY id DESC LIMIT 1")
+    .bind(user.id)
+    .first();
+  if (!existing) await addNotification(db, user.id, "date_reminder", text);
+  else if (existing.text !== text) await db.prepare("UPDATE notifications SET text = ? WHERE id = ?").bind(text, existing.id).run();
+}
+
+// Holds the reminder back (dismissed or cleared) for the current date value.
+export async function holdBackDateReminder(db, user) {
+  await db
+    .prepare("UPDATE users SET date_chip_dismissed_at = datetime('now'), date_chip_dismissed_date = ? WHERE id = ?")
+    .bind(user.last_donation_date || "", user.id)
+    .run();
+}

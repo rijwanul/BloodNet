@@ -3,6 +3,7 @@ import { getSettings, settingBool } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
 import { checkOtp } from "./auth.js";
+import { dateChipVisible, DATE_CHIP_HIDE_DAYS, ensureDateReminder, holdBackDateReminder } from "../lib/notifications.js";
 
 function requireDonor(user) {
   return user && user.is_donor && !user.deleted;
@@ -11,6 +12,7 @@ function requireDonor(user) {
 export async function handleDonorStatus(request, env) {
   const user = await getCurrentUser(request, env);
   if (!requireDonor(user)) return err("লগইন অথবা ডোনার একাউন্ট প্রয়োজন", 401);
+  await ensureDateReminder(env.DB, user);
   return ok({
     eligibilityStatus: user.eligibility_status,
     snoozeUntil: user.eligibility_snooze_until,
@@ -31,26 +33,13 @@ export async function handleDonorStatus(request, env) {
   });
 }
 
-// The "last donation date" chip on the home page stays hidden after the
-// donor dismisses it, for DATE_CHIP_HIDE_DAYS days, unless the date itself
-// changes in the meantime (then it shows again at once).
-export const DATE_CHIP_HIDE_DAYS = 30;
-export function dateChipVisible(user) {
-  if (!user.date_chip_dismissed_at) return true;
-  const current = user.last_donation_date || "";
-  if ((user.date_chip_dismissed_date || "") !== current) return true;
-  const dismissed = new Date(user.date_chip_dismissed_at.replace(" ", "T") + "Z").getTime();
-  if (!Number.isFinite(dismissed)) return true;
-  return Date.now() - dismissed >= DATE_CHIP_HIDE_DAYS * 86400 * 1000;
-}
+export { DATE_CHIP_HIDE_DAYS, dateChipVisible };
 
 export async function handleDismissDateChip(request, env) {
   const user = await getCurrentUser(request, env);
   if (!requireDonor(user)) return err("লগইন অথবা ডোনার একাউন্ট প্রয়োজন", 401);
-  await env.DB
-    .prepare("UPDATE users SET date_chip_dismissed_at = ?, date_chip_dismissed_date = ? WHERE id = ?")
-    .bind(nowIso(), user.last_donation_date || "", user.id)
-    .run();
+  await holdBackDateReminder(env.DB, user);
+  await env.DB.prepare("UPDATE notifications SET dismissed_at = datetime('now') WHERE user_id = ? AND kind = 'date_reminder' AND dismissed_at IS NULL").bind(user.id).run();
   return ok({ dismissed: true });
 }
 
