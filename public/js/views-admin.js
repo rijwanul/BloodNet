@@ -174,6 +174,58 @@ ViewsAdmin.dashboard = async function (view) {
     callStatusCard.appendChild(h("p", { class: "muted" }, "এখনো কোনো কল হয়নি।"));
   }
   content.appendChild(callStatusCard);
+
+  // ---- তালিকা ভিউ (seek list view), last 7 days ----
+  const listCard = h("div", { class: "card" });
+  listCard.appendChild(h("h3", {}, "তালিকা ভিউ (গত ৭ দিন)"));
+  const ls = stats.listStats;
+  if (!ls) {
+    listCard.appendChild(h("p", { class: "muted small" }, "কাউন্টার এখনো চালু হয়নি। চালু করতে arc/migration_seek_list_view.sql ডাটাবেসে একবার রান করুন।"));
+  } else {
+    const n = (k) => ls[k] || 0;
+    const ok = n("list_claim_ok");
+    const unavailable = n("list_claim_unavailable");
+    const attempts = ok + unavailable;
+    const pct = attempts ? Math.round((unavailable / attempts) * 100) : 0;
+    const t = h("table");
+    t.appendChild(h("tr", {}, [h("th", {}, "ঘটনা"), h("th", {}, "সংখ্যা")]));
+    [
+      ["তালিকার পেইজ দেখা হয়েছে", n("list_view")],
+      ["কল করা হয়েছে (নাম্বার দেখা)", ok],
+      [`কল চাপার পর ডোনার এভেইলেবল ছিল না (${pct}%)`, unavailable],
+      ["আগের কলের ষ্ট্যাটাস বাকি থাকায় আটকানো হয়েছে", n("list_claim_pending_block")],
+      ["লিমিটের কারণে আটকানো হয়েছে", n("list_claim_limited")],
+    ].forEach(([label, val]) => t.appendChild(h("tr", {}, [h("td", {}, label), h("td", {}, String(val))])));
+    listCard.appendChild(h("div", { class: "table-wrap" }, t));
+
+    const byGroup = Object.keys(ls).filter((k) => k.startsWith("list_unavailable:")).sort();
+    if (byGroup.length) {
+      listCard.appendChild(h("p", { class: "small muted", style: "margin-top:12px" }, "ডোনার এভেইলেবল ছিল না - গ্রুপ অনুযায়ী (বারবার হলে সেই গ্রুপে ডোনার কম বা একসাথে অনেকে খুঁজছেন):"));
+      const gt = h("table");
+      gt.appendChild(h("tr", {}, [h("th", {}, "গ্রুপ"), h("th", {}, "সংখ্যা")]));
+      byGroup.forEach((k) => gt.appendChild(h("tr", {}, [h("td", {}, k.split(":")[1]), h("td", {}, String(ls[k]))])));
+      listCard.appendChild(h("div", { class: "table-wrap" }, gt));
+    }
+  }
+  content.appendChild(listCard);
+
+  // ---- accounts worth a look (calls left without a status / too-fast statuses) ----
+  const flagCard = h("div", { class: "card" });
+  flagCard.appendChild(h("h3", {}, "লক্ষ্য রাখার মতো অ্যাকাউন্ট (গত ৭ দিন)"));
+  flagCard.appendChild(h("p", { class: "muted small" }, "যারা ৩টি বা বেশি কলের ষ্ট্যাটাস ১ ঘন্টার বেশি সময় ধরে দেননি, অথবা ৫টি বা বেশি কলের ষ্ট্যাটাস নাম্বার দেখার ১-৯ সেকেন্ডের মধ্যে দিয়েছেন (এত কম সময়ে কল করা সম্ভব নয়)।"));
+  const flagged = stats.flaggedRequesters || [];
+  if (!flagged.length) {
+    flagCard.appendChild(h("p", { class: "muted" }, "এখন কোনো অ্যাকাউন্ট নেই।"));
+  } else {
+    const ft = h("table");
+    ft.appendChild(h("tr", {}, [h("th", {}, "ইউজার"), h("th", {}, "মোট কল"), h("th", {}, "ষ্ট্যাটাস বাকি"), h("th", {}, "অতি দ্রুত ষ্ট্যাটাস")]));
+    flagged.forEach((f) => ft.appendChild(h("tr", {}, [
+      h("td", {}, [f.label ? h("div", {}, f.label) : null, h("div", { class: "small muted" }, f.mobile)]),
+      h("td", {}, String(f.totalCalls)), h("td", {}, String(f.stalePending)), h("td", {}, String(f.fastStatus)),
+    ])));
+    flagCard.appendChild(h("div", { class: "table-wrap" }, ft));
+  }
+  content.appendChild(flagCard);
 };
 
 // ------------------------------------------------------------------ USERS
@@ -1164,6 +1216,38 @@ ViewsAdmin.siteSettings = async function (view) {
   seekCard.appendChild(h("div", { class: "field" }, [h("label", {}, "মোবাইল নাম্বার মাস্কে কতটি সংখ্যা দেখানো হবে (শুরুতে)"), maskDigits]));
   content.appendChild(seekCard);
 
+  // ---- তালিকা ভিউ (seek list view) ----
+  // The list shows up to (পৃষ্ঠা সংখ্যা x ১০) donors at once; a number is only
+  // revealed, and one donor locked, when "কল করুন" is tapped on that row.
+  // These limits apply to the list view only - the one-by-one flow above keeps
+  // its own limits (কল লিমিট).
+  const listCard = h("div", { class: "card stack" });
+  listCard.appendChild(h("h3", {}, "তালিকা ভিউ (সিক পেইজে)"));
+  listCard.appendChild(h("p", { class: "small muted" }, "রক্তের গ্রুপ বাছাইয়ের পর ডোনারদের একসাথে তালিকা আকারে দেখার সুবিধা। নাম্বার তালিকায় দেখানো হয় না - কল করুন চাপলে শুধু সেই ডোনার লক হয় ও নাম্বার দেখা যায়। নিচের লিমিটগুলো শুধু এই তালিকা ভিউয়ের জন্য।"));
+  const listEnabledRow = h("div", { class: "toggle-row" });
+  const listEnabledCb = h("input", { type: "checkbox" }); listEnabledCb.checked = s.seek_list_enabled !== false;
+  wireInstantToggle(listEnabledCb, (p) => API.put("/api/admin/site-settings", p), "seek_list_enabled");
+  const listEnabledSw = h("label", { class: "switch" }); listEnabledSw.appendChild(listEnabledCb); listEnabledSw.appendChild(h("span", { class: "track" }));
+  listEnabledRow.appendChild(h("div", {}, [h("b", {}, "তালিকা ভিউ চালু থাকবে?"), h("div", { class: "small muted" }, "বন্ধ করলে শুধু এক এক করে দেখার অপশন থাকবে")]));
+  listEnabledRow.appendChild(listEnabledSw);
+  listCard.appendChild(listEnabledRow);
+  const listFieldDefs = [
+    ["list_view_limit_count", "তালিকা পেইজ দেখার লিমিট (কল লিমিটের মিনিটের মধ্যে)", "12", s.list_view_limit_count],
+    ["list_call_limit_count", "তালিকা থেকে কল লিমিট (কল লিমিটের মিনিটের মধ্যে)", "10", s.list_call_limit_count],
+    ["list_daily_call_cap", "তালিকা থেকে দৈনিক কল লিমিট (২৪ ঘন্টায়)", "30", s.list_daily_call_cap],
+    ["list_max_pages", "সর্বোচ্চ পৃষ্ঠা সংখ্যা (প্রতি পৃষ্ঠায় ১০ জন)", "3", s.list_max_pages],
+    ["max_pending_calls", "ষ্ট্যাটাস বাকি থাকা সর্বোচ্চ কল (এর বেশি হলে নতুন কল বন্ধ)", "1", s.max_pending_calls],
+    ["pending_block_hours", "ষ্ট্যাটাস বাকি কল কত ঘন্টা পর্যন্ত নতুন কল আটকাবে", "24", s.pending_block_hours],
+  ];
+  const listInputs = {};
+  listFieldDefs.forEach(([key, label, def, val]) => {
+    const input = h("input", { type: "number", min: "1" });
+    input.value = val || def;
+    listInputs[key] = input;
+    listCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), input]));
+  });
+  content.appendChild(listCard);
+
   // ---- reserved usernames ----
   const reservedCard = h("div", { class: "card stack" });
   reservedCard.appendChild(h("h3", {}, "রিজার্ভড ইউজারনেইম"));
@@ -1200,6 +1284,7 @@ ViewsAdmin.siteSettings = async function (view) {
       default_avatars_json: JSON.stringify(avatarList),
     };
     Object.entries(fields).forEach(([k, f]) => (payload[k] = f.value));
+    Object.entries(listInputs).forEach(([k, f]) => (payload[k] = f.value));
     try {
       await API.put("/api/admin/site-settings", payload);
       toast("সংরক্ষণ করা হয়েছে");

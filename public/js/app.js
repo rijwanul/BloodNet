@@ -179,6 +179,7 @@ window.doLogout = doLogout;
 
 async function route() {
   const view = document.getElementById("view");
+  view.classList.remove("view--wide"); // only the seek list view widens it (SeekList.start)
   const path = location.pathname.replace(/\/+$/, "") || "/";
 
   // Gate donor-only / admin-only routes.

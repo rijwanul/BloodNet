@@ -199,6 +199,19 @@ CREATE TABLE IF NOT EXISTS sms_daily_record_history (
 CREATE INDEX IF NOT EXISTS idx_sms_daily_record_history_reset ON sms_daily_record_history(reset_at DESC);
 
 -- ============================================================
+-- STAT COUNTERS (daily event counts for the admin dashboard)
+-- Used by the seek list view (তালিকা ভিউ): list page views, successful
+-- calls, taps on a donor that turned out to be unavailable, etc. One row per
+-- (UTC day, event key); written by src/lib/stats.js.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS stat_counters (
+  day    TEXT NOT NULL,                 -- YYYY-MM-DD (UTC)
+  key    TEXT NOT NULL,                 -- e.g. list_view, list_claim_ok, list_unavailable:O+
+  count  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, key)
+);
+
+-- ============================================================
 -- DEFAULT SETTINGS SEED
 -- ============================================================
 INSERT OR IGNORE INTO settings (key, value) VALUES
@@ -250,6 +263,13 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('sms_daily_limit_system', '3'),
   ('sms_over_limit_otp_message', 'আপনার দৈনিক এসএমএস লিমিট শেষ হয়েছে। 01883-600680 নাম্বারে কল করুন'),
   ('sms_highest_daily_reset_month', ''),
+  ('seek_list_enabled', '1'),
+  ('list_view_limit_count', '12'),
+  ('list_call_limit_count', '10'),
+  ('list_daily_call_cap', '30'),
+  ('list_max_pages', '3'),
+  ('max_pending_calls', '1'),
+  ('pending_block_hours', '24'),
   ('multisite_branding_enabled', '0');
 
 INSERT OR IGNORE INTO external_sources (name, url, sort_order) VALUES

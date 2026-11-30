@@ -19,6 +19,7 @@ A Bengali-language blood donor management platform for Bangladesh, built entirel
 - Bookmarkable URLs for every major screen via a small client-side router with server-side SPA fallback
 - Unified login for requesters and donors, with granular checkbox-based admin permissions
 - Blood-seeking flow with donor call-locking, rate limiting, and an unresponsiveness-aware serving order
+- Seek list view: up to 10 donors per page (cards on mobile, a table on desktop), numbers never shown in the list - "call" locks and reveals one donor, one unfinished call at a time, separate limits and dashboard counters (`arc/migration_seek_list_view.sql`)
 - Donor self-service: eligibility toggle/snooze, notes, direct donation entry, mobile/location change
 - Claimable usernames (`/username`) synced to the donor.bd central redirect service
 - Full admin panel: users (CRUD/CSV import-export/bulk actions), SMS templates + live test-send tool, site API keys, branding/site settings, locations, external sources, activity log, analytics dashboard

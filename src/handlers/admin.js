@@ -5,6 +5,7 @@ import { getCurrentUser } from "../lib/authctx.js";
 import { hasPermission, isAnyAdmin, PERMISSIONS } from "../lib/permissions.js";
 import { logActivity } from "../lib/activity.js";
 import { getMe, setWebhook, deleteWebhook, deleteMessage } from "../lib/telegramApi.js";
+import { getStatTotals } from "../lib/stats.js";
 
 async function requirePerm(request, env, permKey) {
   const user = await getCurrentUser(request, env);
@@ -106,7 +107,48 @@ export async function handleAnalytics(request, env) {
     )
     .all();
 
+  // তালিকা ভিউ (seek list view) numbers for the last 7 days, from the
+  // stat_counters table. null when the table does not exist yet (migration
+  // arc/migration_seek_list_view.sql not run) - the dashboard then shows a
+  // hint instead of zeros.
+  const listStats = await getStatTotals(db, 7);
+
+  // Accounts worth a look: they reveal numbers but leave calls without a
+  // status (3+ calls still 'pending' after an hour, in the last 7 days), or
+  // give a "real" status within 1-9 seconds of the reveal, which is faster
+  // than anyone can actually make a call (the UI also makes people wait
+  // call_status_timer_seconds first). Statuses that need no call
+  // (not_called / skipped) are not counted as "fast".
+  let flaggedRequesters = [];
+  try {
+    const flagged = await db
+      .prepare(
+        `SELECT u.id, u.mobile, u.name, u.username_display, COUNT(*) AS total_calls,
+                SUM(CASE WHEN c.status = 'pending' AND c.created_at <= datetime('now', '-1 hour') THEN 1 ELSE 0 END) AS stale_pending,
+                SUM(CASE WHEN c.status NOT IN ('pending', 'not_called', 'skipped')
+                          AND (strftime('%s', c.updated_at) - strftime('%s', c.created_at)) BETWEEN 1 AND 9 THEN 1 ELSE 0 END) AS fast_status
+         FROM calls c JOIN users u ON u.id = c.requester_id AND u.deleted = 0
+         WHERE c.created_at >= datetime('now', '-7 days')
+         GROUP BY u.id
+         HAVING stale_pending >= 3 OR fast_status >= 5
+         ORDER BY stale_pending DESC, fast_status DESC LIMIT 20`
+      )
+      .all();
+    flaggedRequesters = flagged.results.map((r) => ({
+      id: r.id,
+      mobile: r.mobile,
+      label: r.name || r.username_display || "",
+      totalCalls: r.total_calls,
+      stalePending: r.stale_pending,
+      fastStatus: r.fast_status,
+    }));
+  } catch {
+    flaggedRequesters = [];
+  }
+
   return ok({
+    listStats,
+    flaggedRequesters,
     totalUsers,
     totalDonors,
     totalAvailable,
@@ -584,6 +626,16 @@ export async function handleSiteSettingsGet(request, env) {
     call_status_timer_seconds: settings.call_status_timer_seconds || "20",
     mask_visible_digits: settings.mask_visible_digits || "4",
     reserved_usernames: settings.reserved_usernames || "",
+    // তালিকা ভিউ (seek list view) - see src/handlers/seeklist.js. Defaults here
+    // match the fallbacks used by the handlers, so an untouched site shows the
+    // values that are actually in effect.
+    seek_list_enabled: settings.seek_list_enabled !== "0",
+    list_view_limit_count: settings.list_view_limit_count || "12",
+    list_call_limit_count: settings.list_call_limit_count || "10",
+    list_daily_call_cap: settings.list_daily_call_cap || "30",
+    list_max_pages: settings.list_max_pages || "3",
+    max_pending_calls: settings.max_pending_calls || "1",
+    pending_block_hours: settings.pending_block_hours || "24",
   });
 }
 
@@ -610,6 +662,14 @@ export async function handleSiteSettingsUpdate(request, env) {
   if (body.mask_visible_digits !== undefined) {
     const digits = Math.max(2, Math.min(8, parseInt(body.mask_visible_digits, 10) || 4));
     patch.mask_visible_digits = String(digits);
+  }
+  // তালিকা ভিউ settings. Upper bounds keep a typo from silently disabling a
+  // safeguard (e.g. max_pending_calls = 500 would make the "one unfinished
+  // call at a time" rule meaningless).
+  if (body.seek_list_enabled !== undefined) patch.seek_list_enabled = body.seek_list_enabled ? "1" : "0";
+  const listNumeric = { list_view_limit_count: 200, list_call_limit_count: 100, list_daily_call_cap: 500, list_max_pages: 10, max_pending_calls: 5, pending_block_hours: 720 };
+  for (const [k, max] of Object.entries(listNumeric)) {
+    if (body[k] !== undefined) patch[k] = String(Math.min(max, Math.max(1, parseInt(body[k], 10) || 1)));
   }
   await setSettings(env.DB, patch);
   await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: "সাইট সেটিংস আপডেট করেছেন" });
@@ -654,6 +714,7 @@ export async function handlePublicSettings(request, env) {
     callLimitMinutes: settings.call_limit_minutes,
     selfDeletionEnabled: settings.self_deletion_enabled === "1",
     callStatusTimerSeconds: parseInt(settings.call_status_timer_seconds || "20", 10),
+    seekListEnabled: settings.seek_list_enabled !== "0",
     showSeekOption: settings.show_seek_option !== "0",
     showJoinOption: settings.show_join_option !== "0",
     // Opt-in (default hidden) per spec - only "1" turns it on, unlike the

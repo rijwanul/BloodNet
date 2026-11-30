@@ -2,6 +2,7 @@ import { err, isValidBloodGroup } from "./lib/util.js";
 import { normalizeBloodGroupParam } from "./lib/blood-group.js";
 import * as auth from "./handlers/auth.js";
 import * as seek from "./handlers/seek.js";
+import * as seeklist from "./handlers/seeklist.js";
 import * as donor from "./handlers/donor.js";
 import * as profile from "./handlers/profile.js";
 import * as calls from "./handlers/calls.js";
@@ -264,6 +265,8 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/seek/lock" && method === "POST") return seek.handleSeekLock(request, env);
   if (path === "/api/seek/prefetch" && method === "POST") return seek.handleSeekPrefetch(request, env, ctx);
   if (path === "/api/seek/claim" && method === "POST") return seek.handleSeekClaim(request, env, ctx);
+  if (path === "/api/seek/list" && method === "POST") return seeklist.handleSeekList(request, env, ctx);
+  if (path === "/api/seek/list-claim" && method === "POST") return seeklist.handleSeekListClaim(request, env, ctx);
   if (path === "/api/seek/call-status" && method === "POST") return seek.handleSeekCallStatus(request, env);
   if (path === "/api/seek/donor-number" && method === "GET") return seek.handleSeekDonorNumber(request, env);
   if (path === "/api/seek/external-sources" && method === "GET") return seek.handleExternalSources(request, env);
