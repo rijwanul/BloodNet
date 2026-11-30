@@ -1191,8 +1191,9 @@ ViewsAccount.notifications = async function (view) {
         h("div", {}, n.text),
         h("div", { class: "muted small" }, bnDateTime(n.created_at)),
       ]);
-      // The date reminder carries its action button until it is dismissed.
-      if (n.kind === "date_reminder" && !n.dismissed_at) {
+      // The date reminder keeps the button it was sent with, also as history
+      // (after it was dismissed from the home page, and for older ones).
+      if (n.kind === "date_reminder") {
         row.appendChild(h("button", { type: "button", class: "btn btn-sm btn-outline", onclick: () => {
           try { sessionStorage.setItem("bn_scroll_donation", "1"); } catch { /* ignore */ }
           navigate("/quick");
