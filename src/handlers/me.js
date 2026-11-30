@@ -2,6 +2,7 @@ import { ok, err, readJson } from "../lib/util.js";
 import { getSettings } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
+import { ensureDateReminder, holdBackDateReminder } from "../lib/notifications.js";
 import { parsePrefs, visibleSmsTypes, applyPrefsUpdate } from "../lib/msgprefs.js";
 
 // ---------------------------------------------------------------- messages
@@ -35,6 +36,7 @@ export async function handleMessagesUpdate(request, env) {
 export async function handleNotificationsList(request, env) {
   const user = await getCurrentUser(request, env);
   if (!user) return err("লগইন প্রয়োজন", 401);
+  await ensureDateReminder(env.DB, user);
   const { results } = await env.DB
     .prepare("SELECT id, kind, text, created_at, dismissed_at FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 10")
     .bind(user.id)
@@ -46,15 +48,19 @@ export async function handleNotificationsClear(request, env) {
   const user = await getCurrentUser(request, env);
   if (!user) return err("লগইন প্রয়োজন", 401);
   await env.DB.prepare("DELETE FROM notifications WHERE user_id = ?").bind(user.id).run();
+  // Clearing counts as dismissing the date reminder: it will not pop straight
+  // back (it returns after 30 days, or at once if the donation date changes).
+  await holdBackDateReminder(env.DB, user);
   return ok({ cleared: true });
 }
 
 export async function handleNotificationDismiss(request, env, id) {
   const user = await getCurrentUser(request, env);
   if (!user) return err("লগইন প্রয়োজন", 401);
-  await env.DB
-    .prepare("UPDATE notifications SET dismissed_at = datetime('now') WHERE id = ? AND user_id = ? AND dismissed_at IS NULL")
-    .bind(id, user.id)
-    .run();
+  const row = await env.DB.prepare("SELECT kind FROM notifications WHERE id = ? AND user_id = ? AND dismissed_at IS NULL").bind(id, user.id).first();
+  if (row) {
+    await env.DB.prepare("UPDATE notifications SET dismissed_at = datetime('now') WHERE id = ? AND user_id = ?").bind(id, user.id).run();
+    if (row.kind === "date_reminder") await holdBackDateReminder(env.DB, user);
+  }
   return ok({ dismissed: true });
 }

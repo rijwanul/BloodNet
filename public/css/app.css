@@ -300,8 +300,9 @@ th { color: var(--ink-soft); font-weight: 600; font-size: 0.8rem; text-transform
 .bulk-row--off { opacity: 0.55; }
 .bulk-row__main { display: flex; flex-direction: column; min-width: 0; }
 .notif-list { display: flex; flex-direction: column; gap: 10px; }
-.notif-item--pinned { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-left: 3px solid var(--primary); }
+
 .notif-item { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.notif-item .btn { margin-top: 8px; }
 .flash-highlight { animation: bn-flash 2s ease-out; }
 @keyframes bn-flash { 0% { box-shadow: 0 0 0 3px var(--primary); } 100% { box-shadow: 0 0 0 0 transparent; } }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 14px; font-size: 0.88rem; z-index: 300; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; text-align: center; max-width: min(90vw, 420px); }

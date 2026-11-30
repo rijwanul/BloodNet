@@ -1098,7 +1098,7 @@ ViewsAdmin.smsAnalytics = async function (view) {
 ViewsAdmin.bulkSms = async function (view) {
   const content = adminPage(view, "বাল্ক এসএমএস", "/admin/bulk-sms");
   const CHUNK = 90;
-  const filters = { promo: "on", role: "all", bloodGroups: [], eligibility: [], locationId: "" };
+  const filters = { role: "all", bloodGroups: [], eligibility: [], locationId: "" };
   const sel = { mode: "all", excluded: new Set(), included: new Set() };   // all = everyone matching minus excluded; ids = only the ones ticked
   let info = { total: 0, optedOut: 0, sendable: 0, users: [], hasMore: false, promotionalEnabled: true };
   let offset = 0;
@@ -1106,6 +1106,7 @@ ViewsAdmin.bulkSms = async function (view) {
   // ---- filters
   const fCard = h("div", { class: "card stack" });
   fCard.appendChild(h("h3", {}, "কাদের পাঠাবেন"));
+  fCard.appendChild(h("p", { class: "small muted" }, "যে ইউজার প্রোমোশনাল SMS (বা সকল SMS) বন্ধ রেখেছেন, তাঁকে কখনো পাঠানো হয় না। তাই তালিকায় শুধু প্রোমোশনাল SMS চালু আছে এমন ইউজার দেখায়।"));
   const select = (label, key, options) => {
     const el = h("select", {}, options.map(([v, t]) => h("option", { value: v }, t)));
     el.value = filters[key];
@@ -1113,7 +1114,6 @@ ViewsAdmin.bulkSms = async function (view) {
     fCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), el]));
     return el;
   };
-  select("প্রোমোশনাল SMS", "promo", [["on", "চালু আছে এমন ইউজার (ডিফল্ট)"], ["any", "সবাই (বন্ধ রাখা ইউজারদের তবুও পাঠানো হবে না)"]]);
   select("ইউজারের ধরন", "role", [["all", "সবাই"], ["donor", "শুধু ডোনার"], ["nondonor", "ডোনার নন (রোগী/অনুরোধকারী)"]]);
   const multi = (label, key, options, cols) => {
     const grid = h("div", { class: "choice-grid", style: `grid-template-columns:repeat(${cols},1fr)` });
@@ -1159,7 +1159,7 @@ ViewsAdmin.bulkSms = async function (view) {
   const isChecked = (u) => !u.optedOut && (sel.mode === "all" ? !sel.excluded.has(u.id) : sel.included.has(u.id));
   const refreshCount = () => {
     countBig.textContent = `নির্বাচিত: ${toBnDigits(selectedCount())} জন`;
-    countNote.textContent = `ফিল্টারে মিলেছে ${toBnDigits(info.total)} জন` + (info.optedOut ? `, তাঁদের মধ্যে ${toBnDigits(info.optedOut)} জন প্রোমোশনাল SMS বন্ধ রেখেছেন (তাঁদের পাঠানো হবে না)` : "");
+    countNote.textContent = `ফিল্টারে মিলেছে ${toBnDigits(info.total)} জন` + (info.optedOut ? `, তাঁদের মধ্যে ${toBnDigits(info.optedOut)} জন প্রোমোশনাল SMS বন্ধ রেখেছেন (তাঁদের বাদ দেওয়া হয়েছে)` : "");
     sendBtn.disabled = busy || selectedCount() <= 0 || !msgBox.value.trim() || !info.promotionalEnabled;
   };
   const addRows = (users) => users.forEach((u) => {

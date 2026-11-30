@@ -36,39 +36,26 @@ ViewsAccount.quick = async function (view) {
     view.appendChild(banner);
   }
 
-  // Stack of home-page notifications. Today: the last-donation-date chip.
-  // It stays hidden for 30 days after the donor dismisses it, unless the
-  // date changes (decided on the server: status.dateChipVisible).
-  if (status.dateChipVisible !== false) {
-    const known = !!status.lastDonationDate;
-    const chip = h("div", { class: "banner banner--dismissible banner--chip" }, [
-      h("span", {}, known
-        ? `আপনার সর্বশেষ রক্তদানের তারিখ: ${bnDate(status.lastDonationDate)}`
-        : "সর্বশেষ রক্তদানের তারিখ আপডেট করতে ক্লিক করুন"),
-    ]);
-    const updateBtn = h("button", { type: "button", class: "btn btn-sm btn-outline banner__action", onclick: () => {
-      const target = document.getElementById("donation-section");
-      if (!target) return;
-      target.scrollIntoView({ behavior: "smooth", block: "center" });
-      target.classList.add("flash-highlight");
-      setTimeout(() => target.classList.remove("flash-highlight"), 2000);
-    } }, "আপডেট");
-    const closeBtn = h("button", { type: "button", class: "banner__dismiss", "aria-label": "বন্ধ করুন", onclick: () => {
-      chip.remove();
-      API.post("/api/donor/dismiss-date-chip", {}).catch(() => {});
-    } }, icon("x", "small"));
-    chip.appendChild(h("span", { class: "banner__actions" }, [updateBtn, closeBtn]));
-    view.appendChild(chip);
-  }
-
   // In-app notifications that have not been dismissed (e.g. "someone is about
   // to call you", "your pause ended"). The full history lives on /more.
   (status.notifications || []).forEach((n) => {
     const banner = h("div", { class: "banner banner--dismissible banner--chip" }, [h("span", {}, n.text)]);
-    banner.appendChild(h("button", { type: "button", class: "banner__dismiss", "aria-label": "বন্ধ করুন", onclick: () => {
+    const actions = h("span", { class: "banner__actions" });
+    if (n.kind === "date_reminder") {
+      // "আপডেট": scroll to the "রক্তদান করেছেন?" form on this page.
+      actions.appendChild(h("button", { type: "button", class: "btn btn-sm btn-outline banner__action", onclick: () => {
+        const target = document.getElementById("donation-section");
+        if (!target) return;
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.add("flash-highlight");
+        setTimeout(() => target.classList.remove("flash-highlight"), 2000);
+      } }, "আপডেট"));
+    }
+    actions.appendChild(h("button", { type: "button", class: "banner__dismiss", "aria-label": "বন্ধ করুন", onclick: () => {
       banner.remove();
       API.post(`/api/notifications/dismiss/${n.id}`, {}).catch(() => {});
     } }, icon("x", "small")));
+    banner.appendChild(actions);
     view.appendChild(banner);
   });
 
@@ -1188,38 +1175,28 @@ ViewsAccount.notifications = async function (view) {
   const list = h("div", { class: "notif-list" });
   card.appendChild(list);
 
-  // The last-donation-date reminder shown on the home page is not a stored
-  // notification, it reflects the current data. It is listed here too (pinned
-  // on top, "Clear all" does not remove it) while the home page shows it, and
-  // always when the date is unknown.
-  let datePinned = null;
-  if (APP.user && APP.user.isDonor) {
-    try {
-      const st = await API.get("/api/donor/status");
-      if (st.dateChipVisible !== false || !st.lastDonationDate) {
-        datePinned = h("div", { class: "notif-item notif-item--pinned" }, [
-          h("div", {}, st.lastDonationDate ? `আপনার সর্বশেষ রক্তদানের তারিখ: ${bnDate(st.lastDonationDate)}` : "সর্বশেষ রক্তদানের তারিখ আপডেট করতে ক্লিক করুন"),
-          h("button", { type: "button", class: "btn btn-sm btn-outline", onclick: () => {
-            try { sessionStorage.setItem("bn_scroll_donation", "1"); } catch { /* ignore */ }
-            navigate("/quick");
-          } }, "আপডেট"),
-        ]);
-      }
-    } catch { /* donor status unavailable: just no pinned item */ }
-  }
   const clearBtn = h("button", { class: "btn btn-outline btn-sm" }, "সব মুছে ফেলুন");
   const renderList = (items) => {
     list.innerHTML = "";
-    if (datePinned) list.appendChild(datePinned);
     if (!items.length) {
-      if (!datePinned) list.appendChild(h("p", { class: "muted small" }, "কোনো নোটিফিকেশন নেই।"));
+      list.appendChild(h("p", { class: "muted small" }, "কোনো নোটিফিকেশন নেই।"));
       clearBtn.style.display = "none";
       return;
     }
-    items.forEach((n) => list.appendChild(h("div", { class: "notif-item" }, [
-      h("div", {}, n.text),
-      h("div", { class: "muted small" }, bnDateTime(n.created_at)),
-    ])));
+    items.forEach((n) => {
+      const row = h("div", { class: "notif-item" }, [
+        h("div", {}, n.text),
+        h("div", { class: "muted small" }, bnDateTime(n.created_at)),
+      ]);
+      // The date reminder carries its action button until it is dismissed.
+      if (n.kind === "date_reminder" && !n.dismissed_at) {
+        row.appendChild(h("button", { type: "button", class: "btn btn-sm btn-outline", onclick: () => {
+          try { sessionStorage.setItem("bn_scroll_donation", "1"); } catch { /* ignore */ }
+          navigate("/quick");
+        } }, "আপডেট"));
+      }
+      list.appendChild(row);
+    });
     clearBtn.style.display = "";
   };
   renderList(notif.notifications);

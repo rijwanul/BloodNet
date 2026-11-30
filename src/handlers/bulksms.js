@@ -29,7 +29,7 @@ async function requireBulkPerm(request, env) {
 const PROMO_ON = `COALESCE(json_extract(u.message_prefs, '$.sms_all_off'), 0) = 0 AND COALESCE(json_extract(u.message_prefs, '$.sms.promotional'), 1) != 0`;
 
 // Turns the filter object from the page into a WHERE clause + parameters.
-//   promo: "on" (default) | "any"
+//   promo: "on" (default: only people who can receive promotional SMS) | "any" (also those who switched it off; sending still skips them)
 //   role: "all" (default) | "donor" | "nondonor"
 //   bloodGroups: ["A+", ...]        eligibility: ["on","snoozed","off"] (donors only)
 //   locationId: a location, including the places under it
@@ -54,11 +54,15 @@ export async function handleBulkPreview(request, env) {
   const { resp } = await requireBulkPerm(request, env);
   if (resp) return resp;
   const body = await readJson(request);
+  // Counts always cover everyone who matches the filters, opted out or not, so
+  // the page can say how many were left out. The list itself (and what gets
+  // sent) only contains people who can receive promotional SMS.
+  const all = buildFilter({ ...body.filters, promo: "any" });
   const { where, params } = buildFilter(body.filters);
   const offset = Math.max(0, parseInt(body.offset, 10) || 0);
   const counts = await env.DB
-    .prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN ${PROMO_ON} THEN 0 ELSE 1 END) AS opted_out FROM users u WHERE ${where}`)
-    .bind(...params)
+    .prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN ${PROMO_ON} THEN 0 ELSE 1 END) AS opted_out FROM users u WHERE ${all.where}`)
+    .bind(...all.params)
     .first();
   const { results } = await env.DB
     .prepare(
@@ -84,7 +88,7 @@ export async function handleBulkPreview(request, env) {
       eligibility: u.is_donor ? u.eligibility_status : null,
       optedOut: !!u.opted_out,
     })),
-    hasMore: offset + PAGE < total,
+    hasMore: offset + PAGE < (body.filters && body.filters.promo === "any" ? total : total - optedOut),
   });
 }
 
