@@ -63,70 +63,68 @@ const convKey = (botId, chatId) => `tgconv:${botId}:${chatId}`;
 export const pairKey = (code) => `tgpair:${code}`;
 
 const HELP_TEXT =
-  "কমান্ডসমূহ:\n" +
-  "/menu - প্রধান মেনু\n" +
-  "/status - ডোনেশন status দেখুন ও বদলান\n" +
-  "/donated - রক্তদানের তথ্য যোগ করুন\n" +
-  "/profile - প্রোফাইল (ফরোয়ার্ড করা যায়)\n" +
-  "/stop-notification - টেলিগ্রাম নোটিফিকেশন বন্ধ\n" +
-  "/start-notification - টেলিগ্রাম নোটিফিকেশন চালু\n" +
-  "/stop-sms - সকল SMS বন্ধ\n" +
-  "/start-sms - SMS আবার চালু\n" +
-  "/disconnect - একাউন্ট ডিসকানেক্ট";
+  "🤖 আমি যা যা পারি:\n" +
+  "/menu 🏠 মেইন মেনু\n" +
+  "/status 🩸 ডোনেশন status দেখুন ও বদলান\n" +
+  "/donated 💉 রক্তদানের তথ্য যোগ করুন\n" +
+  "/profile 👤 প্রোফাইল (বন্ধুদের ফরোয়ার্ড করুন!)\n" +
+  "/stop-notification 🔕 টেলিগ্রাম নোটিফিকেশন বন্ধ\n" +
+  "/start-notification 🔔 টেলিগ্রাম নোটিফিকেশন চালু\n" +
+  "/stop-sms 📵 সব SMS বন্ধ\n" +
+  "/start-sms 📩 SMS আবার চালু\n" +
+  "/disconnect 🔌 একাউন্ট ডিসকানেক্ট";
 
 async function say(bot, chatId, text, options = {}) {
   return sendMessage(bot.bot_token, chatId, text, options);
 }
 function connectButton(env) {
-  return { reply_markup: { inline_keyboard: [[{ text: "কানেকশন পেজ খুলুন", url: `${baseUrl(env)}/telegram` }]] } };
+  return { reply_markup: { inline_keyboard: [[{ text: "🔗 কানেক্ট করুন", url: `${baseUrl(env)}/telegram` }]] } };
 }
 
-const MENU_BUTTON = { reply_markup: { inline_keyboard: [[{ text: "মেনু", callback_data: "m:menu" }]] } };
+const MENU_BUTTON = { reply_markup: { inline_keyboard: [[{ text: "🏠 মেইন মেনু", callback_data: "m:menu" }]] } };
 
 function mainMenu(env, user) {
   const prefs = parsePrefs(user.message_prefs);
   const rows = [];
   if (user.is_donor) {
-    rows.push([{ text: "আমার অবস্থা", callback_data: "m:status" }, { text: "রক্তদান করেছেন?", callback_data: "m:donated" }]);
+    rows.push([{ text: "🩸 আমার অবস্থা", callback_data: "m:status" }, { text: "💉 রক্ত দিয়েছি", callback_data: "m:donated" }]);
   } else {
-    rows.push([{ text: "ডোনার মোড চালু করুন", url: `${baseUrl(env)}/join` }]);
+    rows.push([{ text: "🩸 ডোনার মোড চালু করুন", url: `${baseUrl(env)}/join` }]);
   }
-  rows.push([{ text: "আমার প্রোফাইল", callback_data: "m:profile" }]);
-  rows.push([
-    { text: prefs.sms_all_off ? "SMS চালু করুন" : "SMS বন্ধ করুন", callback_data: "m:sms" },
-    { text: prefs.tg_all_off ? "নোটিফিকেশন চালু করুন" : "নোটিফিকেশন বন্ধ করুন", callback_data: "m:notif" },
-  ]);
-  rows.push([{ text: "ডিসকানেক্ট", callback_data: "m:disc" }, { text: "সাহায্য", callback_data: "m:help" }]);
+  rows.push([{ text: "👤 আমার প্রোফাইল", callback_data: "m:profile" }]);
+  rows.push([{ text: prefs.sms_all_off ? "📩 SMS চালু করুন" : "📵 SMS বন্ধ করুন", callback_data: "m:sms" }]);
+  rows.push([{ text: prefs.tg_all_off ? "🔔 নোটিফিকেশন চালু করুন" : "🔕 নোটিফিকেশন বন্ধ করুন", callback_data: "m:notif" }]);
+  rows.push([{ text: "🔌 ডিসকানেক্ট", callback_data: "m:disc" }, { text: "🙋 সাহায্য", callback_data: "m:help" }]);
   return { reply_markup: { inline_keyboard: rows } };
 }
 
 async function showMenu(env, bot, chatId, user, intro) {
-  const text = `${intro ? intro + "\n\n" : ""}প্রধান মেনু। কী করতে চান?`;
+  const text = `${intro ? intro + "\n\n" : ""}🏠 মেইন মেনু। কী করতে চান, রক্তযোদ্ধা? 🦸`;
   await say(bot, chatId, text, mainMenu(env, user));
   return text;
 }
 
 function statusLine(user) {
-  if (user.eligibility_status === "on") return "ডোনেশন status: ON";
+  if (user.eligibility_status === "on") return "🟢 ডোনেশন status: ON";
   if (user.eligibility_status === "snoozed") {
-    return `ডোনেশন status: সাময়িক বিরতি${user.eligibility_snooze_until ? ` (${bnDhakaDateTime(user.eligibility_snooze_until)} পর্যন্ত)` : ""}`;
+    return `😴 ডোনেশন status: সাময়িক বিরতি${user.eligibility_snooze_until ? ` (${bnDhakaDateTime(user.eligibility_snooze_until)} পর্যন্ত)` : ""}`;
   }
-  return "ডোনেশন status: OFF";
+  return "🔴 ডোনেশন status: OFF";
 }
 
 async function showStatus(env, bot, chatId, user) {
   if (!user.is_donor) {
-    const t = "আপনি এখন ডোনার মোডে নেই। ডোনার মোড চালু করতে নিচের বাটনে ক্লিক করুন।";
-    await say(bot, chatId, t, { reply_markup: { inline_keyboard: [[{ text: "ডোনার মোড চালু করুন", url: `${baseUrl(env)}/join` }]] } });
+    const t = "🙈 আপনি এখন ডোনার মোডে নেই। রক্তযোদ্ধা হতে নিচের বাটনে ক্লিক করুন! 🩸";
+    await say(bot, chatId, t, { reply_markup: { inline_keyboard: [[{ text: "🩸 ডোনার মোড চালু করুন", url: `${baseUrl(env)}/join` }]] } });
     return t;
   }
-  const text = [statusLine(user), `সর্বশেষ রক্তদান: ${user.last_donation_date ? bnDate(user.last_donation_date) : "জানা নেই"}`, "", "পরিবর্তন করতে বেছে নিন:"].join("\n");
+  const text = [statusLine(user), `💉 সর্বশেষ রক্তদান: ${user.last_donation_date ? bnDate(user.last_donation_date) : "জানা নেই"}`, "", "কী করবেন, বেছে নিন 👇", "(OFF করলে নিজে ON না করা পর্যন্ত বন্ধ থাকবে)"].join("\n");
   await say(bot, chatId, text, {
     reply_markup: { inline_keyboard: [
-      [{ text: "ON করুন", callback_data: "st:on" }, { text: "OFF (নিজে চালু না করা পর্যন্ত)", callback_data: "st:off" }],
-      [{ text: "২ ঘন্টা বিরতি", callback_data: "st:2h" }, { text: "৬ ঘন্টা বিরতি", callback_data: "st:6h" }],
-      [{ text: "আজকের জন্য বিরতি", callback_data: "st:today" }, { text: "তারিখ পর্যন্ত বিরতি", callback_data: "st:date" }],
-      [{ text: "মেনু", callback_data: "m:menu" }],
+      [{ text: "✅ ON করুন", callback_data: "st:on" }, { text: "⛔ OFF করুন", callback_data: "st:off" }],
+      [{ text: "⏱ ২ ঘন্টা", callback_data: "st:2h" }, { text: "⏰ ৬ ঘন্টা", callback_data: "st:6h" }],
+      [{ text: "🌙 আজকের জন্য", callback_data: "st:today" }, { text: "📅 তারিখ দিন", callback_data: "st:date" }],
+      [{ text: "🏠 মেইন মেনু", callback_data: "m:menu" }],
     ] },
   });
   return text;
@@ -139,16 +137,16 @@ async function changeStatus(env, bot, chatId, user, kind) {
     ? await applyEligibility(env, user, { action: "on" }, "টেলিগ্রাম")
     : await applyEligibility(env, user, { action: "off", snoozeType: kind === "today" ? "today_off" : kind === "off" ? undefined : kind }, "টেলিগ্রাম");
   let t;
-  if (r.status === "on") t = "আপনার ডোনেশন status ON করা হয়েছে।";
-  else if (r.status === "off") t = "আপনার ডোনেশন status OFF করা হয়েছে। আবার চালু না করা পর্যন্ত OFF থাকবে।";
-  else t = `আপনার ডোনেশন status ${bnDhakaDateTime(r.until)} পর্যন্ত বিরতিতে থাকবে, তারপর নিজে থেকে ON হবে।`;
+  if (r.status === "on") t = "🟢 আপনার ডোনেশন status ON করা হয়েছে। রক্তের জন্য আপনি তৈরি! 💪";
+  else if (r.status === "off") t = "🔴 আপনার ডোনেশন status OFF করা হয়েছে। আবার চালু না করা পর্যন্ত OFF থাকবে, একটু জিরিয়ে নিন 😴";
+  else t = `😴 আপনার ডোনেশন status ${bnDhakaDateTime(r.until)} পর্যন্ত বিরতিতে থাকবে, তারপর নিজে থেকে ON হবে। ⏰`;
   await say(bot, chatId, t, MENU_BUTTON);
   return t;
 }
 
 async function askSnoozeDate(env, bot, chatId, user) {
   await env.KV.put(convKey(bot.id, chatId), JSON.stringify({ step: "await_snooze_date", userId: user.id }), { expirationTtl: CONV_TTL_SECONDS });
-  const t = "কোন তারিখ পর্যন্ত বিরতিতে থাকতে চান? তারিখ লিখুন (যেমন 25-12-2026)।";
+  const t = "📅 কোন তারিখ পর্যন্ত বিরতিতে থাকবেন? তারিখটা লিখে ফেলুন (যেমন 25-12-2026) ✍️";
   await say(bot, chatId, t);
   return t;
 }
@@ -156,31 +154,31 @@ async function askSnoozeDate(env, bot, chatId, user) {
 async function askDonationDate(env, bot, chatId, user) {
   if (!user.is_donor) return showStatus(env, bot, chatId, user);
   await env.KV.put(convKey(bot.id, chatId), JSON.stringify({ step: "await_donation_date", userId: user.id }), { expirationTtl: CONV_TTL_SECONDS });
-  const t = "কবে রক্ত দিয়েছেন? নিচে বেছে নিন, অথবা তারিখ লিখুন (যেমন 20-11-2026)।";
-  await say(bot, chatId, t, { reply_markup: { inline_keyboard: [[{ text: "আজ", callback_data: "dn:today" }, { text: "গতকাল", callback_data: "dn:yest" }]] } });
+  const t = "💉 কবে রক্ত দিয়েছেন? নিচে বেছে নিন, নয়তো তারিখ লিখে দিন (যেমন 20-11-2026) ✍️";
+  await say(bot, chatId, t, { reply_markup: { inline_keyboard: [[{ text: "☀️ আজ", callback_data: "dn:today" }, { text: "🌤 গতকাল", callback_data: "dn:yest" }]] } });
   return t;
 }
 
 async function askHospital(env, bot, chatId, user, date) {
   await env.KV.put(convKey(bot.id, chatId), JSON.stringify({ step: "await_hospital", userId: user.id, date }), { expirationTtl: CONV_TTL_SECONDS });
-  const t = `তারিখ: ${bnDate(date)}\nকোন হাসপাতালে রক্ত দিয়েছেন? নাম লিখুন, অথবা “Skip” চাপুন।`;
-  await say(bot, chatId, t, { reply_markup: { inline_keyboard: [[{ text: "Skip", callback_data: "dn:skip" }]] } });
+  const t = `📅 তারিখ: ${bnDate(date)}\n🏥 কোন হাসপাতালে রক্ত দিয়েছেন? নামটা লিখে দিন, না চাইলে Skip চাপুন 👇`;
+  await say(bot, chatId, t, { reply_markup: { inline_keyboard: [[{ text: "⏭ Skip", callback_data: "dn:skip" }]] } });
   return t;
 }
 
 async function finishDonation(env, bot, chatId, user, date, hospitalName) {
   await env.KV.delete(convKey(bot.id, chatId));
   const r = await recordDonation(env, user, { date, hospitalName }, "টেলিগ্রাম");
-  const tail = r.onNow ? "আপনার ডোনেশন status ON আছে।" : `আপনার ডোনেশন status ${bnDhakaDateTime(r.until)} পর্যন্ত বিরতিতে থাকবে, তারপর নিজে থেকে ON হবে।`;
-  const t = `ধন্যবাদ! রক্তদানের তথ্য যোগ হয়েছে (${bnDate(date)}${hospitalName ? `, ${hospitalName}` : ""})।\n${tail}`;
+  const tail = r.onNow ? "🟢 আপনার ডোনেশন status ON আছে।" : `😴 আপনার ডোনেশন status ${bnDhakaDateTime(r.until)} পর্যন্ত বিরতিতে থাকবে, তারপর নিজে থেকে ON হবে।`;
+  const t = `🎉 ধন্যবাদ, রক্তযোদ্ধা! রক্তদানের তথ্য যোগ হয়েছে (${bnDate(date)}${hospitalName ? `, ${hospitalName}` : ""})।\n${tail}`;
   await say(bot, chatId, t, MENU_BUTTON);
   return t;
 }
 
 // The date for the donation: not in the future, not absurdly old.
 function donationDateError(date) {
-  if (date > dhakaToday()) return "ভবিষ্যতের তারিখ দেওয়া যাবে না। আবার লিখুন।";
-  if (date < "1980-01-01") return "তারিখটি সঠিক মনে হচ্ছে না। আবার লিখুন।";
+  if (date > dhakaToday()) return "🙈 ভবিষ্যতের তারিখ তো দেওয়া যাবে না! আবার লিখুন।";
+  if (date < "1980-01-01") return "🤔 তারিখটি সঠিক মনে হচ্ছে না। আবার লিখুন।";
   return null;
 }
 
@@ -192,16 +190,16 @@ async function showProfile(env, bot, chatId, user) {
   const base = ((settings.profile_share_base_url || "").trim() || baseUrl(env)).replace(/\/+$/, "");
   const url = v.username ? `${base}/${v.username}` : null;
   const bn = (n) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[d]);
-  const lines = [`${v.name || "নাম নেই"}${v.isDonor && v.bloodGroup ? ` - রক্তের গ্রুপ ${v.bloodGroup}` : ""}`];
-  if (v.isDonor && v.eligibilityLabel) lines.push(`ডোনেশন status: ${v.eligibilityLabel === "চালু আছে" ? "ON" : v.eligibilityLabel === "বন্ধ" ? "OFF" : v.eligibilityLabel}`);
-  if (v.totalDonations !== null && v.totalDonations > 0) lines.push(`মোট রক্তদান: ${bn(v.totalDonations)} বার`);
-  if (v.lastDonationDate) lines.push(`সর্বশেষ রক্তদান: ${bnDate(v.lastDonationDate)}`);
-  if (v.locationName) lines.push(`এলাকা: ${v.locationName}`);
-  if (v.addressSummary) lines.push(`ঠিকানা: ${v.addressSummary}`);
-  if (v.note) lines.push(`নোট: ${v.note}`);
+  const lines = [`${v.isDonor ? "🩸" : "👤"} ${v.name || "নাম নেই"}${v.isDonor && v.bloodGroup ? ` - রক্তের গ্রুপ ${v.bloodGroup}` : ""}`];
+  if (v.isDonor && v.eligibilityLabel) lines.push(`${v.eligibilityLabel === "চালু আছে" ? "🟢" : v.eligibilityLabel === "বন্ধ" ? "🔴" : "😴"} ডোনেশন status: ${v.eligibilityLabel === "চালু আছে" ? "ON" : v.eligibilityLabel === "বন্ধ" ? "OFF" : v.eligibilityLabel}`);
+  if (v.totalDonations !== null && v.totalDonations > 0) lines.push(`💉 মোট রক্তদান: ${bn(v.totalDonations)} বার`);
+  if (v.lastDonationDate) lines.push(`📅 সর্বশেষ রক্তদান: ${bnDate(v.lastDonationDate)}`);
+  if (v.locationName) lines.push(`📍 এলাকা: ${v.locationName}`);
+  if (v.addressSummary) lines.push(`🏠 ঠিকানা: ${v.addressSummary}`);
+  if (v.note) lines.push(`📝 নোট: ${v.note}`);
   if (url) lines.push("", url);
   const text = lines.join("\n");
-  await say(bot, chatId, text, url ? { reply_markup: { inline_keyboard: [[{ text: "ওপেন প্রোফাইল", url }]] } } : {});
+  await say(bot, chatId, text, url ? { reply_markup: { inline_keyboard: [[{ text: "🔗 ওপেন প্রোফাইল", url }]] } } : {});
   return text;
 }
 
@@ -263,17 +261,17 @@ export async function handleAccountMessage(env, bot, message) {
     let out = null;
     if (state.step === "await_snooze_date") {
       const date = parseUserDate(text);
-      if (!date) out = await reply("তারিখটি বুঝতে পারিনি। এভাবে লিখুন: 25-12-2026");
-      else if (date <= dhakaToday()) out = await reply("ভবিষ্যতের তারিখ লিখুন (আজকের পরের কোনো দিন)।");
+      if (!date) out = await reply("🤷 তারিখটি বুঝতে পারিনি। এভাবে লিখুন: 25-12-2026");
+      else if (date <= dhakaToday()) out = await reply("🙈 ভবিষ্যতের তারিখ লিখুন (আজকের পরের কোনো দিন)।");
       else {
         await env.KV.delete(convKey(bot.id, chat.id));
         const r = await applyEligibility(env, who, { action: "off", snoozeType: "until_date", snoozeDate: date }, "টেলিগ্রাম");
-        out = `আপনার ডোনেশন status ${bnDhakaDateTime(r.until)} পর্যন্ত বিরতিতে থাকবে, তারপর নিজে থেকে ON হবে।`;
+        out = `😴 আপনার ডোনেশন status ${bnDhakaDateTime(r.until)} পর্যন্ত বিরতিতে থাকবে, তারপর নিজে থেকে ON হবে। ⏰`;
         await say(bot, chat.id, out, MENU_BUTTON);
       }
     } else if (state.step === "await_donation_date") {
       const date = parseUserDate(text);
-      const bad = !date ? "তারিখটি বুঝতে পারিনি। এভাবে লিখুন: 20-11-2026" : donationDateError(date);
+      const bad = !date ? "🤷 তারিখটি বুঝতে পারিনি। এভাবে লিখুন: 20-11-2026" : donationDateError(date);
       if (bad) out = await reply(bad);
       else out = await askHospital(env, bot, chat.id, who, date);
     } else if (state.step === "await_hospital") {
@@ -299,13 +297,13 @@ export async function handleAccountMessage(env, bot, message) {
   if (cmd === "start" || cmd === "help" || cmd === "menu") {
     out = user
       ? await showMenu(env, bot, chat.id, user, cmd === "help" ? HELP_TEXT : "")
-      : await reply("স্বাগতম! আপনার BloodNet একাউন্টের সাথে কানেক্ট করতে নিচের বাটনে ক্লিক করুন, তারপর ওয়েবসাইটের “কানেক্ট” বাটন চাপুন।", connectButton(env));
+      : await reply("👋 স্বাগতম! আমি BloodNet-এর রক্তদাতা-বন্ধু বট 🩸\nআপনার একাউন্টের সাথে কানেক্ট করতে নিচের বাটনে ক্লিক করুন, তারপর ওয়েবসাইটের “কানেক্ট” বাটন চাপুন 👇", connectButton(env));
   } else if (cmd === "connect") {
     out = user
-      ? await reply("আপনার একাউন্ট ইতিমধ্যে কানেক্টেড আছে। ডিসকানেক্ট করতে /disconnect লিখুন।")
-      : await reply("কানেক্ট করতে নিচের বাটনে ক্লিক করুন। ওয়েবসাইটে লগইন করে “কানেক্ট” বাটন চাপলে এই বটে ফিরে আসবেন।", connectButton(env));
+      ? await reply("✅ আপনার একাউন্ট তো আগেই কানেক্টেড! ডিসকানেক্ট করতে /disconnect লিখুন।")
+      : await reply("🔗 কানেক্ট করতে নিচের বাটনে ক্লিক করুন। ওয়েবসাইটে লগইন করে “কানেক্ট” বাটন চাপলেই আমরা এখানে মিলব! 🤝", connectButton(env));
   } else if (!user) {
-    out = await reply("এই কমান্ড ব্যবহার করতে আগে আপনার একাউন্ট কানেক্ট করতে হবে।", connectButton(env));
+    out = await reply("🔒 এই কাজের জন্য আগে আপনার একাউন্ট কানেক্ট করতে হবে।", connectButton(env));
   } else if (cmd === "status") {
     out = await showStatus(env, bot, chat.id, user);
   } else if (cmd === "donated") {
@@ -313,27 +311,27 @@ export async function handleAccountMessage(env, bot, message) {
   } else if (cmd === "profile") {
     out = await showProfile(env, bot, chat.id, user);
   } else if (cmd === "disconnect") {
-    out = await reply("আপনি কি সত্যিই এই টেলিগ্রাম একাউন্ট ডিসকানেক্ট করতে চান?", {
-      reply_markup: { inline_keyboard: [[{ text: "হ্যাঁ, ডিসকানেক্ট করুন", callback_data: "disc:yes" }, { text: "না", callback_data: "disc:no" }]] },
+    out = await reply("😢 সত্যিই এই টেলিগ্রাম একাউন্ট ডিসকানেক্ট করতে চান? আপনার খবর আর এখানে আসবে না।", {
+      reply_markup: { inline_keyboard: [[{ text: "✅ হ্যাঁ", callback_data: "disc:yes" }, { text: "❌ না", callback_data: "disc:no" }]] },
     });
   } else if (cmd === "stop-notification") {
     await savePrefs(env, user, { tgAllOff: true });
-    out = await reply("টেলিগ্রাম নোটিফিকেশন বন্ধ করা হয়েছে। আবার চালু করতে /start-notification লিখুন।");
+    out = await reply("🔕 টেলিগ্রাম নোটিফিকেশন বন্ধ করা হয়েছে। আবার চালু করতে লিখুন /start-notification");
   } else if (cmd === "start-notification") {
     await savePrefs(env, user, { tgAllOff: false });
-    out = await reply("টেলিগ্রাম নোটিফিকেশন চালু করা হয়েছে।");
+    out = await reply("🔔 টেলিগ্রাম নোটিফিকেশন চালু করা হয়েছে। আবার সব খবর পাবেন! 😊");
   } else if (cmd === "stop-sms") {
     if (parsePrefs(user.message_prefs).sms_all_off) {
-      out = await reply("আপনার সকল SMS আগে থেকেই বন্ধ আছে। চালু করতে /start-sms লিখুন।");
+      out = await reply("📵 আপনার সকল SMS আগে থেকেই বন্ধ আছে। চালু করতে লিখুন /start-sms");
     } else {
-      out = await reply("আপনি কি আমাদের কাছ থেকে সকল এসএমএস পাওয়া বন্ধ করতে চান?", {
-        reply_markup: { inline_keyboard: [[{ text: "হ্যাঁ, বন্ধ করুন", callback_data: "sms:yes" }, { text: "না", callback_data: "sms:no" }]] },
+      out = await reply("🤔 আপনি কি আমাদের কাছ থেকে সকল এসএমএস পাওয়া বন্ধ করতে চান?", {
+        reply_markup: { inline_keyboard: [[{ text: "✅ হ্যাঁ", callback_data: "sms:yes" }, { text: "❌ না", callback_data: "sms:no" }]] },
       });
     }
   } else if (cmd === "start-sms") {
     await savePrefs(env, user, { smsAllOff: false });
     await logActivity(env.DB, { actorUser: user, category: "settings", actionText: "এসএমএস আবার চালু করেছেন (টেলিগ্রাম)" });
-    out = await reply("SMS আবার চালু করা হয়েছে।");
+    out = await reply("📩 SMS আবার চালু করা হয়েছে! 🎉");
   }
   await logAccount(env, bot, message, text, out, false);
   return true;
@@ -343,29 +341,29 @@ export async function handleAccountMessage(env, bot, message) {
 async function beginPairing(env, bot, chat, from, code, user) {
   const say2 = async (t, options) => { await say(bot, chat.id, t, options); return t; };
   const raw = await env.KV.get(pairKey(code));
-  if (!raw) return say2("কোডটি ভুল অথবা মেয়াদ শেষ হয়ে গেছে। ওয়েবসাইট থেকে আবার কানেক্ট করুন।", connectButton(env));
+  if (!raw) return say2("⏰ কোডটি ভুল অথবা মেয়াদ শেষ হয়ে গেছে। ওয়েবসাইট থেকে আবার কানেক্ট করুন।", connectButton(env));
   const primary = await getPrimaryBot(env.DB);
   if (primary && primary.id !== bot.id) {
-    return say2(`অনুগ্রহ করে @${primary.bot_username} বটে কানেক্ট করুন।`);
+    return say2(`👉 অনুগ্রহ করে @${primary.bot_username} বটে কানেক্ট করুন।`);
   }
   const { userId } = JSON.parse(raw);
   const target = await env.DB.prepare("SELECT id, telegram_user_id, deleted FROM users WHERE id = ?").bind(userId).first();
-  if (!target || target.deleted) return say2("একাউন্টটি পাওয়া যায়নি।");
+  if (!target || target.deleted) return say2("🤷 একাউন্টটি পাওয়া যায়নি।");
   if (target.telegram_user_id) {
     return say2(String(target.telegram_user_id) === String(from.id)
-      ? "এই টেলিগ্রাম একাউন্ট ইতিমধ্যে আপনার একাউন্টের সাথে কানেক্টেড আছে।"
-      : "এই BloodNet একাউন্ট আগে থেকেই অন্য একটি টেলিগ্রাম একাউন্টের সাথে কানেক্টেড। আগে সেটি ডিসকানেক্ট করুন।");
+      ? "✅ এই টেলিগ্রাম একাউন্ট ইতিমধ্যে আপনার একাউন্টের সাথে কানেক্টেড আছে।"
+      : "🚫 এই BloodNet একাউন্ট আগে থেকেই অন্য একটি টেলিগ্রাম একাউন্টের সাথে কানেক্টেড। আগে সেটি ডিসকানেক্ট করুন।");
   }
-  if (user) return say2("এই টেলিগ্রাম একাউন্ট ইতিমধ্যে অন্য একটি BloodNet একাউন্টের সাথে কানেক্টেড। আগে /disconnect করুন।");
+  if (user) return say2("🚫 এই টেলিগ্রাম একাউন্ট ইতিমধ্যে অন্য একটি BloodNet একাউন্টের সাথে কানেক্টেড। আগে /disconnect করুন।");
   await env.KV.put(convKey(bot.id, chat.id), JSON.stringify({ step: "await_mobile", userId, code, tries: 0 }), { expirationTtl: CONV_TTL_SECONDS });
-  return say2("নিশ্চিত করতে আপনার BloodNet একাউন্টের মোবাইল নাম্বারটি লিখুন (যেমন 01XXXXXXXXX)।");
+  return say2("🔐 নিশ্চিত করতে আপনার BloodNet একাউন্টের মোবাইল নাম্বারটি লিখুন (যেমন 01XXXXXXXXX) ✍️");
 }
 
 // The typed mobile number.
 async function continuePairing(env, bot, chat, from, state, text) {
   const say2 = async (t, options) => { await say(bot, chat.id, t, options); return t; };
   const target = await env.DB.prepare("SELECT id, mobile, name, telegram_user_id, deleted FROM users WHERE id = ?").bind(state.userId).first();
-  if (!target || target.deleted) { await env.KV.delete(convKey(bot.id, chat.id)); return say2("একাউন্টটি পাওয়া যায়নি।"); }
+  if (!target || target.deleted) { await env.KV.delete(convKey(bot.id, chat.id)); return say2("🤷 একাউন্টটি পাওয়া যায়নি।"); }
   const typed = normalizeMobile(text);
   if (typed && typed === target.mobile) {
     try {
@@ -373,16 +371,16 @@ async function continuePairing(env, bot, chat, from, state, text) {
         .prepare("UPDATE users SET telegram_user_id = ?, telegram_chat_id = ?, telegram_bot_id = ?, telegram_connected_at = ? WHERE id = ? AND telegram_user_id IS NULL")
         .bind(String(from.id), String(chat.id), bot.id, nowIso(), target.id)
         .run();
-      if (!r.meta || r.meta.changes !== 1) { await env.KV.delete(convKey(bot.id, chat.id)); return say2("এই একাউন্ট ইতিমধ্যে কানেক্টেড।"); }
+      if (!r.meta || r.meta.changes !== 1) { await env.KV.delete(convKey(bot.id, chat.id)); return say2("✅ এই একাউন্ট ইতিমধ্যে কানেক্টেড।"); }
     } catch {
       // the unique index: this Telegram account already belongs to another user
       await env.KV.delete(convKey(bot.id, chat.id));
-      return say2("এই টেলিগ্রাম একাউন্ট ইতিমধ্যে অন্য একটি BloodNet একাউন্টের সাথে কানেক্টেড।");
+      return say2("🚫 এই টেলিগ্রাম একাউন্ট ইতিমধ্যে অন্য একটি BloodNet একাউন্টের সাথে কানেক্টেড।");
     }
     await env.KV.delete(convKey(bot.id, chat.id));
     await env.KV.delete(pairKey(state.code));
     await logActivity(env.DB, { actorUser: target, category: "account", actionText: "টেলিগ্রাম একাউন্ট কানেক্ট করেছেন" });
-    await say(bot, chat.id, "কানেকশন সফল হয়েছে! এখন থেকে আপনার জরুরি আপডেট এখানে পাবেন।");
+    await say(bot, chat.id, "🎉 কানেকশন সফল হয়েছে! এখন থেকে আপনার জরুরি আপডেট এখানেই পাবেন 🚀");
     const fresh = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(target.id).first();
     await showMenu(env, bot, chat.id, fresh);
     return "কানেকশন সফল হয়েছে";
@@ -391,10 +389,10 @@ async function continuePairing(env, bot, chat, from, state, text) {
   if (tries >= MAX_MOBILE_TRIES) {
     await env.KV.delete(convKey(bot.id, chat.id));
     await env.KV.delete(pairKey(state.code));
-    return say2("নাম্বার মিলছে না, তাই কোডটি বাতিল করা হয়েছে। ওয়েবসাইট থেকে আবার কানেক্ট করুন।", connectButton(env));
+    return say2("🚫 নাম্বার মিলছে না, তাই কোডটি বাতিল করা হয়েছে। ওয়েবসাইট থেকে আবার কানেক্ট করুন।", connectButton(env));
   }
   await env.KV.put(convKey(bot.id, chat.id), JSON.stringify({ ...state, tries }), { expirationTtl: CONV_TTL_SECONDS });
-  return say2(`নাম্বার মিলছে না। আবার লিখুন (আর ${MAX_MOBILE_TRIES - tries} বার চেষ্টা করা যাবে)।`);
+  return say2(`🤔 নাম্বার মিলছে না। আবার লিখুন (আর ${MAX_MOBILE_TRIES - tries} বার চেষ্টা করা যাবে)।`);
 }
 
 // Inline-button taps: "disc:yes|no", "sms:yes|no", "m:<menu item>", "st:<status>", "dn:<donation step>".
@@ -411,20 +409,20 @@ export async function handleAccountCallback(env, bot, cq) {
   const log = async (reply) => logAccount(env, bot, { chat: msg.chat, from: cq.from, message_id: msg.message_id }, `[বাটন] ${data}`, reply, false);
 
   const user = await findUserByTelegram(env, cq.from.id);
-  if (!user) { await edit("আপনার একাউন্ট কানেক্টেড নেই।"); return true; }
+  if (!user) { await edit("🙅 আপনার একাউন্ট কানেক্টেড নেই।"); return true; }
   const [kind, answer] = data.split(":");
 
   // ---- confirmations
   if (kind === "disc" || kind === "sms") {
-    if (answer === "no") { await edit("ঠিক আছে, কিছু পরিবর্তন করা হয়নি।"); return true; }
+    if (answer === "no") { await edit("👍 ঠিক আছে, কিছু পরিবর্তন করা হয়নি।"); return true; }
     if (kind === "disc") {
       await env.DB.prepare("UPDATE users SET telegram_user_id = NULL, telegram_chat_id = NULL, telegram_bot_id = NULL, telegram_connected_at = NULL WHERE id = ?").bind(user.id).run();
       await logActivity(env.DB, { actorUser: user, category: "account", actionText: "টেলিগ্রাম একাউন্ট ডিসকানেক্ট করেছেন" });
-      await edit("ডিসকানেক্ট করা হয়েছে। আবার কানেক্ট করতে /connect লিখুন।");
+      await edit("👋 ডিসকানেক্ট করা হয়েছে। আবার কানেক্ট করতে লিখুন /connect");
     } else {
       await savePrefs(env, user, { smsAllOff: true });
       await logActivity(env.DB, { actorUser: user, category: "settings", actionText: "সকল এসএমএস বন্ধ করেছেন (টেলিগ্রাম)" });
-      await edit("সকল SMS বন্ধ করা হয়েছে। আপনি শুধুমাত্র OTP সংক্রান্ত SMS পাবেন। আবার চালু করতে /start-sms লিখুন।");
+      await edit("📵 সকল SMS বন্ধ করা হয়েছে। আপনি শুধুমাত্র OTP সংক্রান্ত SMS পাবেন। আবার চালু করতে লিখুন /start-sms");
     }
     return true;
   }
@@ -438,21 +436,21 @@ export async function handleAccountCallback(env, bot, cq) {
     else if (answer === "profile") out = await showProfile(env, bot, chatId, user);
     else if (answer === "help") out = await showMenu(env, bot, chatId, user, HELP_TEXT);
     else if (answer === "disc") {
-      out = "আপনি কি সত্যিই এই টেলিগ্রাম একাউন্ট ডিসকানেক্ট করতে চান?";
-      await say(bot, chatId, out, { reply_markup: { inline_keyboard: [[{ text: "হ্যাঁ, ডিসকানেক্ট করুন", callback_data: "disc:yes" }, { text: "না", callback_data: "disc:no" }]] } });
+      out = "😢 সত্যিই এই টেলিগ্রাম একাউন্ট ডিসকানেক্ট করতে চান? আপনার খবর আর এখানে আসবে না।";
+      await say(bot, chatId, out, { reply_markup: { inline_keyboard: [[{ text: "✅ হ্যাঁ", callback_data: "disc:yes" }, { text: "❌ না", callback_data: "disc:no" }]] } });
     } else if (answer === "sms") {
       if (parsePrefs(user.message_prefs).sms_all_off) {
         await savePrefs(env, user, { smsAllOff: false });
         await logActivity(env.DB, { actorUser: user, category: "settings", actionText: "এসএমএস আবার চালু করেছেন (টেলিগ্রাম)" });
-        out = await showMenu(env, bot, chatId, { ...user, message_prefs: applyPrefsUpdate(user.message_prefs, { smsAllOff: false }) }, "SMS আবার চালু করা হয়েছে।");
+        out = await showMenu(env, bot, chatId, { ...user, message_prefs: applyPrefsUpdate(user.message_prefs, { smsAllOff: false }) }, "📩 SMS আবার চালু করা হয়েছে! 🎉");
       } else {
-        out = "আপনি কি আমাদের কাছ থেকে সকল এসএমএস পাওয়া বন্ধ করতে চান?";
-        await say(bot, chatId, out, { reply_markup: { inline_keyboard: [[{ text: "হ্যাঁ, বন্ধ করুন", callback_data: "sms:yes" }, { text: "না", callback_data: "sms:no" }]] } });
+        out = "🤔 আপনি কি আমাদের কাছ থেকে সকল এসএমএস পাওয়া বন্ধ করতে চান?";
+        await say(bot, chatId, out, { reply_markup: { inline_keyboard: [[{ text: "✅ হ্যাঁ", callback_data: "sms:yes" }, { text: "❌ না", callback_data: "sms:no" }]] } });
       }
     } else if (answer === "notif") {
       const off = !parsePrefs(user.message_prefs).tg_all_off;
       const next = await savePrefs(env, user, { tgAllOff: off });
-      out = await showMenu(env, bot, chatId, { ...user, message_prefs: next }, off ? "টেলিগ্রাম নোটিফিকেশন বন্ধ করা হয়েছে।" : "টেলিগ্রাম নোটিফিকেশন চালু করা হয়েছে।");
+      out = await showMenu(env, bot, chatId, { ...user, message_prefs: next }, off ? "🔕 টেলিগ্রাম নোটিফিকেশন বন্ধ করা হয়েছে।" : "🔔 টেলিগ্রাম নোটিফিকেশন চালু করা হয়েছে।");
     }
     await log(out);
     return true;
@@ -477,7 +475,7 @@ export async function handleAccountCallback(env, bot, cq) {
       const raw = await env.KV.get(convKey(bot.id, chatId));
       const state = raw ? JSON.parse(raw) : null;
       if (state && state.step === "await_hospital" && state.userId === user.id) out = await finishDonation(env, bot, chatId, user, state.date, null);
-      else { out = "সময় শেষ হয়ে গেছে। /donated লিখে আবার শুরু করুন।"; await say(bot, chatId, out); }
+      else { out = "⏰ সময় শেষ হয়ে গেছে। /donated লিখে আবার শুরু করুন।"; await say(bot, chatId, out); }
     }
     await log(out);
     return true;
