@@ -112,9 +112,9 @@ ViewsResources.list = async function (view) {
     h("button", { class: "btn btn-primary", onclick: () => {
       if (!APP.user) { try { sessionStorage.setItem("bn_after_login", JSON.stringify({ path: "/resources/add", t: Date.now() })); } catch { /* ignore */ } navigate("/login"); }
       else navigate("/resources/add");
-    } }, "আরো রিসোর্স যুক্ত করুন"),
+    } }, [icon("plus", "small"), "আরো রিসোর্স যুক্ত করুন"]),
   ]);
-  if (APP.user) actions.appendChild(h("a", { href: "/resources/mine", "data-link": "", class: "btn btn-outline" }, "আমার রিসোর্স"));
+  if (APP.user) actions.appendChild(h("a", { href: "/resources/mine", "data-link": "", class: "btn btn-outline" }, [icon("list", "small"), "আমার রিসোর্স"]));
   view.appendChild(actions);
 
   const filters = h("div", { class: "res-filters" });
@@ -160,7 +160,7 @@ ViewsResources.list = async function (view) {
     }
     data.resources.forEach((r) => listBox.appendChild(resCard(r, defaultImage)));
     if (data.hasMore) {
-      moreWrap.appendChild(h("button", { class: "btn btn-outline btn-sm", onclick: () => { state.page += 1; load(true); } }, "আরো দেখুন"));
+      moreWrap.appendChild(h("button", { class: "btn btn-outline btn-sm", onclick: () => { state.page += 1; load(true); } }, [icon("chevrons-down", "small"), "আরো দেখুন"]));
     }
     refreshIcons();
   }
@@ -185,7 +185,7 @@ async function openResourceSettings(onSaved) {
     h("div", { class: "field" }, [h("label", {}, "ডিফল্ট সাজানো"), sortSel]),
     h("div", { class: "field" }, [h("label", {}, "ডিফল্ট ছবি (লোগো না থাকলে দেখাবে)"), img.el]),
   ]);
-  const saveBtn = h("button", { class: "btn btn-primary" }, "সংরক্ষণ করুন");
+  const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
   const cancelBtn = h("button", { class: "btn btn-outline" }, "বন্ধ করুন");
   openModal({ title: "রিসোর্সেস সেটিংস", body, actions: [cancelBtn, saveBtn] });
   cancelBtn.onclick = closeModal;
@@ -237,7 +237,7 @@ ViewsResources.form = async function (view) {
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "ক্যাটাগরি"), catSel]));
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "বিভাগ"), divSel]));
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "এলাকা"), areaF]));
-  const saveBtn = h("button", { class: "btn btn-primary" }, editId ? "সংরক্ষণ করুন" : "জমা দিন");
+  const saveBtn = h("button", { class: "btn btn-primary" }, [icon(editId ? "save" : "send", "small"), editId ? "সংরক্ষণ করুন" : "জমা দিন"]);
   card.appendChild(saveBtn);
   enterSubmits([nameF, urlF, areaF], saveBtn);
   view.appendChild(card);
@@ -258,7 +258,7 @@ ViewsResources.form = async function (view) {
 ViewsResources.mine = async function (view) {
   resHeader(view, "আমার রিসোর্স", "/resources", "রিসোর্সেস");
   view.appendChild(h("div", { class: "btn-row", style: "margin-bottom:12px" }, [
-    h("a", { href: "/resources/add", "data-link": "", class: "btn btn-primary" }, "আরো রিসোর্স যুক্ত করুন"),
+    h("a", { href: "/resources/add", "data-link": "", class: "btn btn-primary" }, [icon("plus", "small"), "আরো রিসোর্স যুক্ত করুন"]),
   ]));
   const box = h("div", { class: "res-list" });
   view.appendChild(box);
@@ -272,7 +272,7 @@ ViewsResources.mine = async function (view) {
     else if (r.hasPendingEdit) statusEl = h("span", { class: "badge badge-snoozed" }, "এডিট অনুমোদনের অপেক্ষায়");
     else statusEl = h("span", { class: "badge badge-on" }, "অনুমোদিত");
 
-    const delBtn = h("button", { class: "btn btn-sm btn-danger" }, "ডিলিট");
+    const delBtn = h("button", { class: "btn btn-sm btn-danger" }, [icon("trash-2", "small"), "ডিলিট"]);
     delBtn.onclick = async () => {
       if (!(await confirmModal(`"${r.name}" ডিলিট করবেন?`))) return;
       try { await API.del(`/api/resources/${r.id}`); toast("ডিলিট হয়েছে"); ViewsResources.mine(view); } catch (e) { toast(e.message); }
@@ -282,7 +282,7 @@ ViewsResources.mine = async function (view) {
       h("a", { href: r.url, target: "_blank", rel: "noopener noreferrer", class: "small res-url" }, r.url),
       r.status === "rejected" && r.rejectReason ? h("div", { class: "small", style: "color:var(--danger)" }, "কারণ: " + r.rejectReason) : null,
       h("div", { class: "btn-row" }, [
-        h("a", { href: `/resources/edit?id=${r.id}`, "data-link": "", class: "btn btn-sm btn-outline" }, "এডিট"),
+        h("a", { href: `/resources/edit?id=${r.id}`, "data-link": "", class: "btn btn-sm btn-outline" }, [icon("pencil", "small"), "এডিট"]),
         delBtn,
       ]),
     ]);
