@@ -177,14 +177,14 @@ function slShowLoadError(ctx, e) {
   const code = e.data && e.data.code;
   if (code === "list_disabled") {
     const card = h("div", { class: "card center stack" }, [h("p", {}, e.message)]);
-    const btn = h("button", { class: "btn btn-primary" }, "এক এক করে দেখুন");
+    const btn = h("button", { class: "btn btn-primary" }, [icon("eye", "small"), "এক এক করে দেখুন"]);
     btn.onclick = () => { ctx.view.classList.remove("view--wide"); startDonorSearch(ctx.view, ctx.bloodGroup); };
     card.appendChild(btn);
     box.appendChild(card);
     return;
   }
   const card = h("div", { class: "card center stack" }, [e.status === 429 ? icon("timer") : null, h("p", {}, e.message)]);
-  const retry = h("button", { class: "btn btn-outline" }, "আবার চেষ্টা করুন");
+  const retry = h("button", { class: "btn btn-outline" }, [icon("refresh-cw", "small"), "আবার চেষ্টা করুন"]);
   retry.onclick = () => slLoadPage(ctx, ctx.page);
   card.appendChild(retry);
   box.appendChild(card);
@@ -503,7 +503,7 @@ function slRenderStatusOptions(ctx, call, host) {
   host.innerHTML = "";
   host.appendChild(h("p", { class: "small muted", style: "margin:0" }, "কলের পর ষ্ট্যাটাস জানান:"));
   SL_STATUS_OPTIONS.forEach((opt) => {
-    host.appendChild(h("button", { type: "button", class: "btn btn-outline" + (opt.tone ? " " + opt.tone : ""), onclick: () => slStatusStep(ctx, call, host, opt.key) }, opt.label));
+    host.appendChild(h("button", { type: "button", class: "btn btn-outline" + (opt.tone ? " " + opt.tone : ""), onclick: () => slStatusStep(ctx, call, host, opt.key) }, [icon(statusIcon(opt.key), "small"), opt.label]));
   });
   host.appendChild(h("p", { class: "small muted", style: "margin:0" }, "আপনার প্রদত্ত ষ্ট্যাটাস এর মাধ্যমে সিদ্ধান্ত নেয়া হবে এই ডোনারের তথ্য অন্যান্য সিকারদের কাছে দেখানো হবে কি না"));
 }
@@ -524,9 +524,9 @@ function slStatusStep(ctx, call, host, status) {
       const text = customField.value.trim();
       if (!text) { toast("লিখুন"); return; }
       slSubmitStatus(ctx, call, host, status, text);
-    } }, "সাবমিট করুন");
+    } }, [icon("send", "small"), "সাবমিট করুন"]);
     customField.oninput = () => { customSubmit.style.display = customField.value.trim() ? "block" : "none"; };
-    host.appendChild(h("button", { type: "button", class: "btn btn-outline", onclick: () => { customField.style.display = "block"; customField.focus(); } }, "কাষ্টম ব্যখ্যা"));
+    host.appendChild(h("button", { type: "button", class: "btn btn-outline", onclick: () => { customField.style.display = "block"; customField.focus(); } }, [icon("message-square-text", "small"), "কাষ্টম ব্যখ্যা"]));
     host.appendChild(customField);
     host.appendChild(customSubmit);
     return;

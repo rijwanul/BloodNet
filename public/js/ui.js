@@ -168,6 +168,11 @@ async function downscaleImageToBase64(file, maxDim) {
 }
 
 const BN_DIGITS = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
+// Icon for a call-status choice (seek page, seek list, call history).
+function statusIcon(key) {
+  return { no_answer: "phone-off", not_picked_up: "phone-missed", can_donate: "circle-check", cannot_donate: "circle-x" }[key] || "circle";
+}
+
 function toBnDigits(n) {
   return String(n).replace(/[0-9]/g, (d) => BN_DIGITS[+d]);
 }
@@ -293,8 +298,8 @@ function openModal({ title, body, actions }) {
 // Promise-based replacement for window.confirm with the app's own styling.
 function confirmModal(message, opts = {}) {
   return new Promise((resolve) => {
-    const yesBtn = h("button", { class: "btn btn-danger" }, opts.confirmLabel || "নিশ্চিত করুন");
-    const noBtn = h("button", { class: "btn btn-outline" }, opts.cancelLabel || "বাতিল");
+    const yesBtn = h("button", { class: "btn btn-danger" }, [icon("check", "small"), opts.confirmLabel || "নিশ্চিত করুন"]);
+    const noBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), opts.cancelLabel || "বাতিল"]);
     openModal({
       title: opts.title || "নিশ্চিত করুন",
       body: h("p", {}, message),
@@ -317,11 +322,11 @@ function infoModal(message, { title, copyValue } = {}) {
   if (copyValue) {
     const box = h("div", { class: "row" }, [
       h("input", { type: "text", readonly: "", value: copyValue, style: "font-family:monospace" }),
-      h("button", { class: "btn btn-sm btn-outline", onclick: () => copyToClipboard(copyValue, "কপি করা হয়েছে") }, "কপি"),
+      h("button", { class: "btn btn-sm btn-outline", onclick: () => copyToClipboard(copyValue, "কপি করা হয়েছে") }, [icon("clipboard", "small"), "কপি"]),
     ]);
     body.appendChild(box);
   }
-  const okBtn = h("button", { class: "btn btn-primary" }, "ঠিক আছে");
+  const okBtn = h("button", { class: "btn btn-primary" }, [icon("check", "small"), "ঠিক আছে"]);
   openModal({ title: title || "তথ্য", body, actions: [okBtn] });
   okBtn.onclick = closeModal;
 }

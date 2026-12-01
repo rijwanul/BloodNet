@@ -142,7 +142,7 @@ function renderUsageTree(report, endpoints) {
 }
 
 function simpleModal(title, body, extraActions) {
-  const closeBtn = h("button", { class: "btn btn-outline" }, "বন্ধ করুন");
+  const closeBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বন্ধ করুন"]);
   openModal({ title, body, actions: (extraActions || []).concat([closeBtn]) });
   closeBtn.onclick = closeModal;
 }
@@ -174,8 +174,8 @@ function renderDevDashboard(view, box, data) {
   function nameModal(title, initial, okLabel, onSave) {
     const f = h("input", { type: "text", maxlength: "40", placeholder: "যেমন: Mobile app" });
     f.value = initial || "";
-    const saveBtn = h("button", { class: "btn btn-primary" }, okLabel);
-    const cancelBtn = h("button", { class: "btn btn-outline" }, "বাতিল");
+    const saveBtn = h("button", { class: "btn btn-primary" }, [icon("check", "small"), okLabel]);
+    const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বাতিল"]);
     openModal({ title, body: h("div", { class: "field" }, [h("label", {}, "কী-এর নাম"), f]), actions: [cancelBtn, saveBtn] });
     cancelBtn.onclick = closeModal;
     enterSubmits([f], saveBtn);

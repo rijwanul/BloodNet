@@ -16,10 +16,10 @@ function renderNotificationStack(view, notifications, moreCount) {
         target.scrollIntoView({ behavior: "smooth", block: "center" });
         target.classList.add("flash-highlight");
         setTimeout(() => target.classList.remove("flash-highlight"), 2000);
-      } }, "আপডেট"));
+      } }, [icon("refresh-cw", "small"), "আপডেট"]));
     }
     if (n.kind === "resource_rejected") {
-      actions.appendChild(h("a", { href: "/resources/mine", "data-link": "", class: "btn btn-sm btn-outline banner__action" }, "দেখুন"));
+      actions.appendChild(h("a", { href: "/resources/mine", "data-link": "", class: "btn btn-sm btn-outline banner__action" }, [icon("eye", "small"), "দেখুন"]));
     }
     actions.appendChild(h("button", { type: "button", class: "banner__dismiss", "aria-label": "বন্ধ করুন", onclick: () => {
       banner.remove();
@@ -32,7 +32,7 @@ function renderNotificationStack(view, notifications, moreCount) {
     view.appendChild(h("button", { type: "button", class: "btn btn-sm btn-outline", style: "margin-bottom:14px", onclick: async () => {
       try { await API.post("/api/notifications/dismiss-all", {}); } catch { /* still open the page */ }
       navigate("/notifications");
-    } }, `আরো ${toBnDigits(moreCount)}টি নটিফিকেশন`));
+    } }, [icon("bell", "small"), `আরো ${toBnDigits(moreCount)}টি নটিফিকেশন`]));
   }
 }
 
@@ -211,7 +211,7 @@ async function renderNoteSection(view, status) {
   // light neutral gray meant to stand out against a plain white .card)
   // nearly disappears against .donor-card__note's warm tinted background -
   // var(--warn) matches the callout's own border color instead.
-  const noteBtn = h("button", { class: "btn btn-outline", style: "border-color: var(--warn);" }, "আপডেট");
+  const noteBtn = h("button", { class: "btn btn-outline", style: "border-color: var(--warn);" }, [icon("refresh-cw", "small"), "আপডেট"]);
   noteField.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
@@ -237,7 +237,7 @@ async function renderDonationPromptSection(view, status) {
   dateField.value = todayIsoDate();
   donCard.appendChild(h("div", { class: "field" }, [h("label", {}, "হাসপাতালের নাম (ঐচ্ছিক)"), hospField]));
   donCard.appendChild(h("div", { class: "field" }, [h("label", {}, "তারিখ"), dateField]));
-  const donBtn = h("button", { class: "btn btn-accent" }, "সাবমিট");
+  const donBtn = h("button", { class: "btn btn-accent" }, [icon("send", "small"), "সাবমিট"]);
   donCard.appendChild(donBtn);
   donBtn.onclick = async () => {
     try {
@@ -247,7 +247,7 @@ async function renderDonationPromptSection(view, status) {
     } catch (e) { toast(e.message); }
   };
   if (status.pendingDonationPrompt) {
-    const noBtn = h("button", { class: "btn btn-outline" }, "না, সম্প্রতি রক্তদান করিনি");
+    const noBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "না, সম্প্রতি রক্তদান করিনি"]);
     donCard.appendChild(noBtn);
     noBtn.onclick = async () => {
       try {
@@ -272,7 +272,7 @@ async function renderMobileChangeSection(view, status) {
   if (otpRequired) {
     // OTP-related UI is hidden entirely when the admin has turned the
     // requirement off, rather than shown-but-optional.
-    const sendOtpBtn = h("button", { class: "btn-sm btn btn-outline" }, "OTP পাঠান");
+    const sendOtpBtn = h("button", { class: "btn-sm btn btn-outline" }, [icon("message-square", "small"), "OTP পাঠান"]);
     otpField = h("input", { type: "text", maxlength: "6", placeholder: "ওটিপি কোড" });
     mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন মোবাইল নাম্বার"), h("div", { class: "row" }, [newMobField, sendOtpBtn]), availHint]));
     mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "ওটিপি কোড"), otpField]));
@@ -291,7 +291,7 @@ async function renderMobileChangeSection(view, status) {
     mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন মোবাইল নাম্বার"), newMobField, availHint]));
   }
 
-  const mobBtn = h("button", { class: "btn btn-outline" }, "আপডেট");
+  const mobBtn = h("button", { class: "btn btn-outline" }, [icon("refresh-cw", "small"), "আপডেট"]);
   mobCard.appendChild(mobBtn);
   mobBtn.onclick = async () => {
     const mobile = newMobField.value.trim();
@@ -315,7 +315,7 @@ async function renderLocationChangeSection(view, status) {
   const addrField2 = h("input", { type: "text", placeholder: "সংক্ষিপ্ত ঠিকানা" });
   locCard.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন এলাকা"), locSelect]));
   locCard.appendChild(h("div", { class: "field" }, [h("label", {}, "সংক্ষিপ্ত ঠিকানা"), addrField2]));
-  const locBtn = h("button", { class: "btn btn-outline" }, "আপডেট");
+  const locBtn = h("button", { class: "btn btn-outline" }, [icon("refresh-cw", "small"), "আপডেট"]);
   locCard.appendChild(locBtn);
   locBtn.onclick = async () => {
     try {
@@ -396,8 +396,8 @@ async function onSnoozeChoice(key, view) {
     const dateInput = h("input", { type: "date", min: todayIsoDate() });
     enforceDateBound(dateInput, todayIsoDate(), "min", "অতীতের তারিখ নির্বাচন করা যাবে না");
     const body = h("div", { class: "field" }, [h("label", {}, "কোন তারিখ পর্যন্ত স্থগিত রাখতে চান?"), dateInput]);
-    const okBtn = h("button", { class: "btn btn-primary" }, "নিশ্চিত করুন");
-    const cancelBtn = h("button", { class: "btn btn-outline" }, "বাতিল");
+    const okBtn = h("button", { class: "btn btn-primary" }, [icon("check", "small"), "নিশ্চিত করুন"]);
+    const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বাতিল"]);
     openModal({ title: "তারিখ নির্বাচন করুন", body, actions: [cancelBtn, okBtn] });
     cancelBtn.onclick = closeModal;
     okBtn.onclick = async () => {
@@ -454,12 +454,12 @@ ViewsAccount.profile = async function (view) {
 
   if (profile.isDonor) {
     view.appendChild(h("div", { class: "btn-row", style: "margin-top:16px" }, [
-      h("a", { href: "/profile/edit", "data-link": "", class: "btn btn-primary" }, "এডিট প্রোফাইল"),
-      h("a", { href: "/profile/privacy", "data-link": "", class: "btn btn-outline" }, "প্রাইভেসি সেটিংস"),
+      h("a", { href: "/profile/edit", "data-link": "", class: "btn btn-primary" }, [icon("pencil", "small"), "এডিট প্রোফাইল"]),
+      h("a", { href: "/profile/privacy", "data-link": "", class: "btn btn-outline" }, [icon("shield", "small"), "প্রাইভেসি সেটিংস"]),
     ]));
   } else {
     view.appendChild(h("div", { class: "btn-row", style: "margin-top:16px" }, [
-      h("a", { href: "/profile/edit", "data-link": "", class: "btn btn-primary" }, "এডিট প্রোফাইল"),
+      h("a", { href: "/profile/edit", "data-link": "", class: "btn btn-primary" }, [icon("pencil", "small"), "এডিট প্রোফাইল"]),
     ]));
   }
 
@@ -556,7 +556,7 @@ function renderInfoTab(body, profile) {
     claimCard.appendChild(h("h3", {}, "ইউজারনেইম নির্বাচন করুন"));
     const slugField = h("input", { type: "text", placeholder: "যেমনঃ morshed_alam" });
     const hint = h("div", { class: "field-hint" });
-    const claimBtn = h("button", { class: "btn btn-outline" }, "নিশ্চিত করুন");
+    const claimBtn = h("button", { class: "btn btn-outline" }, [icon("check", "small"), "নিশ্চিত করুন"]);
     claimCard.appendChild(h("div", { class: "field" }, [slugField, hint]));
     claimCard.appendChild(claimBtn);
     enterSubmits(slugField, claimBtn);
@@ -584,7 +584,7 @@ function toggleUsernameEditor(card, profile) {
   wrap.style.display = "block";
   const slugField = h("input", { type: "text", placeholder: "নতুন ইউজারনেইম" });
   const hint = h("div", { class: "field-hint" });
-  const updateBtn = h("button", { class: "btn btn-sm btn-outline" }, "পরিবর্তন করুন");
+  const updateBtn = h("button", { class: "btn btn-sm btn-outline" }, [icon("pencil", "small"), "পরিবর্তন করুন"]);
   wrap.appendChild(h("div", { class: "field", style: "margin-top:10px" }, [h("label", {}, "নতুন ইউজারনেইম"), slugField, hint]));
   wrap.appendChild(updateBtn);
   enterSubmits(slugField, updateBtn);
@@ -704,7 +704,7 @@ async function renderDonationsTab(body, profile, loadDonations, invalidateDonati
     hospRow.style.display = moreUnknownCb.checked ? "none" : "";
   };
 
-  const addBtn = h("button", { class: "btn btn-accent" }, "যোগ করুন");
+  const addBtn = h("button", { class: "btn btn-accent" }, [icon("plus", "small"), "যোগ করুন"]);
   addCard.appendChild(addBtn);
   enterSubmits([dateField, hospField, totalUnknownField], addBtn);
   addBtn.onclick = async () => {
@@ -777,7 +777,7 @@ function toggleDonationEditor(row, d, body, profile, loadDonations, invalidateDo
   if (d.hospital_name) hospField.value = d.hospital_name;
   editor.appendChild(h("div", { class: "field" }, [h("label", {}, "তারিখ"), dateField]));
   editor.appendChild(h("div", { class: "field" }, [h("label", {}, "হাসপাতালের নাম"), hospField]));
-  const saveBtn = h("button", { class: "btn btn-primary" }, "সংরক্ষণ করুন");
+  const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
   editor.appendChild(saveBtn);
   saveBtn.onclick = async () => {
     try {
@@ -878,7 +878,7 @@ function renderOwnCallHistoryRow(c, body) {
   row.appendChild(line);
   row.appendChild(h("div", { class: "small muted" }, bnDateTimeLong(c.createdAt)));
   if (c.status === "pending") {
-    const updateBtn = h("button", { class: "btn btn-outline btn-sm", style: "margin-top:6px" }, "আপডেট করুন");
+    const updateBtn = h("button", { class: "btn btn-outline btn-sm", style: "margin-top:6px" }, [icon("refresh-cw", "small"), "আপডেট করুন"]);
     updateBtn.onclick = () => renderInlineStatusUpdate(row, c, body);
     row.appendChild(updateBtn);
   }
@@ -910,7 +910,7 @@ function renderInlineStatusUpdate(row, c, body) {
   if (existing) { existing.remove(); return; }
   const wrap = h("div", { class: "inline-status-update stack", style: "margin-top:8px" });
   CALL_STATUS_OPTIONS.forEach((opt) => {
-    wrap.appendChild(h("button", { class: "btn btn-outline btn-sm", onclick: () => submitInlineStatus(wrap, c, opt.key, null, body) }, opt.label));
+    wrap.appendChild(h("button", { class: "btn btn-outline btn-sm", onclick: () => submitInlineStatus(wrap, c, opt.key, null, body) }, [icon(statusIcon(opt.key), "small"), opt.label]));
   });
   row.appendChild(wrap);
 }
@@ -930,9 +930,9 @@ function renderInlineNotCalledReasons(wrap, c, body) {
     const text = customField.value.trim();
     if (!text) { toast("লিখুন"); return; }
     submitInlineStatus(wrap, c, "not_called", text, body);
-  } }, "সাবমিট করুন");
+  } }, [icon("send", "small"), "সাবমিট করুন"]);
   customField.oninput = () => { submitCustomBtn.style.display = customField.value.trim() ? "block" : "none"; };
-  wrap.appendChild(h("button", { class: "btn btn-outline btn-sm", onclick: () => { customField.style.display = "block"; customField.focus(); } }, "কাষ্টম ব্যখ্যা"));
+  wrap.appendChild(h("button", { class: "btn btn-outline btn-sm", onclick: () => { customField.style.display = "block"; customField.focus(); } }, [icon("message-square-text", "small"), "কাষ্টম ব্যখ্যা"]));
   wrap.appendChild(customField);
   wrap.appendChild(submitCustomBtn);
 }
@@ -969,13 +969,13 @@ function renderOtherTab(body, profile) {
   if (!profile.isDonor) {
     const becomeCard = h("div", { class: "card center stack" });
     becomeCard.appendChild(h("p", {}, "আপনি কি রক্তদাতা হতে চান?"));
-    becomeCard.appendChild(h("a", { href: "/join", "data-link": "", class: "btn btn-accent" }, "ডোনার হোন"));
+    becomeCard.appendChild(h("a", { href: "/join", "data-link": "", class: "btn btn-accent" }, [icon("hand-heart", "small"), "ডোনার হোন"]));
     body.appendChild(becomeCard);
   } else {
     const offCard = h("div", { class: "card stack" });
     offCard.appendChild(h("h3", {}, "ডোনার মোড"));
     offCard.appendChild(h("p", { class: "small muted" }, "ডোনার মোড বন্ধ করলে আপনার এলিজিবিলিটি ও ডোনার সংক্রান্ত ফিচার বন্ধ হয়ে যাবে।"));
-    const offBtn = h("button", { class: "btn btn-outline" }, "ডোনার মোড বন্ধ করুন");
+    const offBtn = h("button", { class: "btn btn-outline" }, [icon("power-off", "small"), "ডোনার মোড বন্ধ করুন"]);
     offCard.appendChild(offBtn);
     offBtn.onclick = async () => {
       const sure = await confirmModal("আপনি কি নিশ্চিতভাবে ডোনার মোড বন্ধ করতে চান?", { title: "ডোনার মোড বন্ধ" });
@@ -1057,7 +1057,7 @@ ViewsAccount.profileEdit = async function (view) {
   viewSelect.value = profile.publicProfileView || "tabs";
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "পাবলিক প্রোফাইলের লেআউট"), viewSelect]));
 
-  const saveBtn = h("button", { class: "btn btn-primary" }, "সংরক্ষণ করুন");
+  const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
   card.appendChild(saveBtn);
   view.appendChild(card);
 
@@ -1081,7 +1081,7 @@ ViewsAccount.profilePrivacy = async function (view) {
   view.innerHTML = "";
   const headerRow = h("div", { class: "row", style: "justify-content:space-between;align-items:center" });
   headerRow.appendChild(h("h2", {}, "প্রোফাইল তথ্যের গোপনীয়তা সেটিংস"));
-  const resetBtn = h("button", { class: "btn btn-outline btn-sm" }, "ডিফল্টে রিসেট করুন");
+  const resetBtn = h("button", { class: "btn btn-outline btn-sm" }, [icon("rotate-ccw", "small"), "ডিফল্টে রিসেট করুন"]);
   headerRow.appendChild(resetBtn);
   view.appendChild(headerRow);
   view.appendChild(h("p", { class: "muted small" }, "নাম ও ইউজারনেইম সবসময় পাবলিক থাকবে।"));
@@ -1115,7 +1115,7 @@ ViewsAccount.profilePrivacy = async function (view) {
   LOGIN_TIER_FIELDS.forEach(([k, l]) => addSelectField(k, l, LOGIN_STATUSES));
   addSelectField(NOTE_FIELD[0], NOTE_FIELD[1], NOTE_STATUSES);
 
-  const saveBtn = h("button", { class: "btn btn-primary" }, "সংরক্ষণ করুন");
+  const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
   card.appendChild(saveBtn);
   view.appendChild(card);
 
@@ -1197,7 +1197,7 @@ ViewsAccount.notifications = async function (view) {
   const list = h("div", { class: "notif-list" });
   card.appendChild(list);
 
-  const clearBtn = h("button", { class: "btn btn-outline btn-sm" }, "সব মুছে ফেলুন");
+  const clearBtn = h("button", { class: "btn btn-outline btn-sm" }, [icon("trash-2", "small"), "সব মুছে ফেলুন"]);
   const renderList = (items) => {
     list.innerHTML = "";
     if (!items.length) {
@@ -1216,7 +1216,7 @@ ViewsAccount.notifications = async function (view) {
         row.appendChild(h("button", { type: "button", class: "btn btn-sm btn-outline", onclick: () => {
           try { sessionStorage.setItem("bn_scroll_donation", "1"); } catch { /* ignore */ }
           navigate("/quick");
-        } }, "আপডেট"));
+        } }, [icon("refresh-cw", "small"), "আপডেট"]));
       }
       list.appendChild(row);
     });
@@ -1244,13 +1244,13 @@ ViewsAccount.smsPreferences = async function (view) {
     sCard.innerHTML = "";
     if (state.smsAllOff) {
       sCard.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল SMS বন্ধ রেখেছেন। আপনি শুধুমাত্র OTP সংক্রান্ত SMS পাবেন।"));
-      const onBtn = h("button", { class: "btn btn-primary" }, "সকল এসএমএস চালু");
+      const onBtn = h("button", { class: "btn btn-primary" }, [icon("bell", "small"), "সকল এসএমএস চালু"]);
       onBtn.onclick = async () => {
         try { renderSms(await API.put("/api/me/messages", { smsAllOff: false })); toast("SMS আবার চালু করা হয়েছে"); } catch (e) { toast(e.message); }
       };
       sCard.appendChild(onBtn);
     } else {
-      const offBtn = h("button", { class: "btn btn-danger" }, "সকল এসএমএস বন্ধ");
+      const offBtn = h("button", { class: "btn btn-danger" }, [icon("bell-off", "small"), "সকল এসএমএস বন্ধ"]);
       offBtn.onclick = async () => {
         const yes = await confirmModal("আপনি কি আমাদের কাছ থেকে সকল এসএমএস পাওয়া বন্ধ করতে চান?", { title: "সকল এসএমএস বন্ধ", confirmLabel: "হ্যাঁ, বন্ধ করুন", cancelLabel: "না" });
         if (!yes) return;
@@ -1324,7 +1324,7 @@ ViewsAccount.telegram = async function (view) {
     // connected
     const top = h("div", { class: "card stack" });
     top.appendChild(h("div", { class: "banner banner-ok" }, "আপনার একাউন্ট টেলিগ্রামের সাথে কানেক্টেড আছে।"));
-    const disc = h("button", { class: "btn btn-outline" }, "ডিসকানেক্ট করুন");
+    const disc = h("button", { class: "btn btn-outline" }, [icon("unlink", "small"), "ডিসকানেক্ট করুন"]);
     disc.onclick = async () => {
       const yes = await confirmModal("আপনি কি এই টেলিগ্রাম একাউন্ট ডিসকানেক্ট করতে চান?", { title: "ডিসকানেক্ট", confirmLabel: "হ্যাঁ, ডিসকানেক্ট করুন", cancelLabel: "না" });
       if (!yes) return;
@@ -1337,11 +1337,11 @@ ViewsAccount.telegram = async function (view) {
     prefs.appendChild(h("h3", {}, "টেলিগ্রাম মেসেজ"));
     if (st.tgAllOff) {
       prefs.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল টেলিগ্রাম মেসেজ বন্ধ রেখেছেন।"));
-      const on = h("button", { class: "btn btn-primary" }, "সকল টেলিগ্রাম মেসেজ চালু");
+      const on = h("button", { class: "btn btn-primary" }, [icon("bell", "small"), "সকল টেলিগ্রাম মেসেজ চালু"]);
       on.onclick = async () => { try { render(await API.put("/api/me/telegram", { tgAllOff: false })); } catch (e) { toast(e.message); } };
       prefs.appendChild(on);
     } else {
-      const off = h("button", { class: "btn btn-danger" }, "সকল টেলিগ্রাম মেসেজ বন্ধ");
+      const off = h("button", { class: "btn btn-danger" }, [icon("bell-off", "small"), "সকল টেলিগ্রাম মেসেজ বন্ধ"]);
       off.onclick = async () => {
         const yes = await confirmModal("আপনি কি সকল টেলিগ্রাম মেসেজ পাওয়া বন্ধ করতে চান?", { title: "টেলিগ্রাম মেসেজ বন্ধ", confirmLabel: "হ্যাঁ, বন্ধ করুন", cancelLabel: "না" });
         if (!yes) return;
@@ -1379,13 +1379,13 @@ ViewsAccount.stopSms = async function (view) {
     box.innerHTML = "";
     const card = h("div", { class: "card stack" });
     card.appendChild(h("div", { class: "banner banner-ok" }, "সফল হয়েছে। আপনি সকল SMS বন্ধ রেখেছেন। আপনি শুধুমাত্র OTP সংক্রান্ত SMS পাবেন।"));
-    const onBtn = h("button", { class: "btn btn-outline" }, "আবার SMS চালু করুন");
+    const onBtn = h("button", { class: "btn btn-outline" }, [icon("bell", "small"), "আবার SMS চালু করুন"]);
     onBtn.onclick = async () => {
       try { await API.put("/api/me/messages", { smsAllOff: false }); toast("SMS আবার চালু করা হয়েছে"); card.remove(); box.appendChild(h("div", { class: "banner" }, "SMS আবার চালু করা হয়েছে।")); }
       catch (e) { toast(e.message); }
     };
     card.appendChild(onBtn);
-    card.appendChild(h("a", { href: "/sms-preferences", "data-link": "", class: "btn btn-outline" }, "SMS প্রেফারেন্স দেখুন"));
+    card.appendChild(h("a", { href: "/sms-preferences", "data-link": "", class: "btn btn-outline" }, [icon("message-square", "small"), "SMS প্রেফারেন্স দেখুন"]));
     box.appendChild(card);
   };
   const stopNow = async () => {
@@ -1422,7 +1422,7 @@ ViewsAccount.settings = async function (view) {
   pwCard.appendChild(h("div", { class: "field" }, [h("label", {}, "বর্তমান পাসওয়ার্ড"), oldPwWrap]));
   pwCard.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন পাসওয়ার্ড"), newPwWrap]));
   pwCard.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন পাসওয়ার্ড আবার লিখুন"), confirmPwWrap, pwErr]));
-  const pwBtn = h("button", { class: "btn btn-primary" }, "পরিবর্তন করুন");
+  const pwBtn = h("button", { class: "btn btn-primary" }, [icon("pencil", "small"), "পরিবর্তন করুন"]);
   pwCard.appendChild(pwBtn);
   enterSubmits([oldPw, newPw, confirmPw], pwBtn);
   pwBtn.onclick = async () => {
@@ -1440,7 +1440,7 @@ ViewsAccount.settings = async function (view) {
   if (APP.user.isDonor) {
     const offCard = h("div", { class: "card stack" });
     offCard.appendChild(h("h3", {}, "ডোনার মোড"));
-    const offBtn = h("button", { class: "btn btn-outline" }, "ডোনার মোড বন্ধ করুন");
+    const offBtn = h("button", { class: "btn btn-outline" }, [icon("power-off", "small"), "ডোনার মোড বন্ধ করুন"]);
     offCard.appendChild(offBtn);
     offBtn.onclick = async () => {
       const sure = await confirmModal("আপনি কি নিশ্চিতভাবে ডোনার মোড বন্ধ করতে চান?", { title: "ডোনার মোড বন্ধ" });
@@ -1458,7 +1458,7 @@ ViewsAccount.settings = async function (view) {
     const onCard = h("div", { class: "card stack" });
     onCard.appendChild(h("h3", {}, "ডোনার মোড"));
     onCard.appendChild(h("p", { class: "small muted" }, "ডোনার মোড এখন বন্ধ আছে। চালু করলে আবার রক্তদাতা হিসেবে যুক্ত হতে পারবেন।"));
-    onCard.appendChild(h("a", { href: "/join", "data-link": "", class: "btn btn-accent" }, "ডোনার মোড চালু করুন"));
+    onCard.appendChild(h("a", { href: "/join", "data-link": "", class: "btn btn-accent" }, [icon("power", "small"), "ডোনার মোড চালু করুন"]));
     view.appendChild(onCard);
   }
 
@@ -1468,7 +1468,7 @@ ViewsAccount.settings = async function (view) {
     delCard.appendChild(h("p", { class: "small muted" }, "নিশ্চিত করতে আপনার মোবাইল নাম্বার লিখুন। এই কাজটি স্থায়ী।"));
     const confirmField = h("input", { type: "tel", placeholder: "মোবাইল নাম্বার" });
     delCard.appendChild(h("div", { class: "field" }, confirmField));
-    const delBtn = h("button", { class: "btn btn-danger" }, "প্রোফাইল ডিলেট করুন");
+    const delBtn = h("button", { class: "btn btn-danger" }, [icon("trash-2", "small"), "প্রোফাইল ডিলেট করুন"]);
     delCard.appendChild(delBtn);
     enterSubmits(confirmField, delBtn);
     delBtn.onclick = async () => {

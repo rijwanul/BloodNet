@@ -47,7 +47,7 @@ function renderAccountGate(container, { intro, onDone }) {
 
   const mobileField = h("input", { type: "tel", inputmode: "numeric", maxlength: "11", placeholder: "01XXXXXXXXX" });
   const mobileErr = h("div", { class: "field-error" });
-  const continueBtn = h("button", { class: "btn btn-primary" }, "এগিয়ে যান");
+  const continueBtn = h("button", { class: "btn btn-primary" }, [icon("arrow-right", "small"), "এগিয়ে যান"]);
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "আপনার মোবাইল নাম্বার প্রদান করুন"), mobileField, mobileErr]));
   card.appendChild(continueBtn);
   container.appendChild(card);
@@ -80,7 +80,7 @@ function renderPasswordStep(container, mobile, onDone, onBack) {
   const pwWrap = passwordField("পাসওয়ার্ড");
   const pwField = pwWrap.querySelector("input");
   const errBox = h("div", { class: "field-error" });
-  const loginBtn = h("button", { class: "btn btn-primary" }, "লগইন");
+  const loginBtn = h("button", { class: "btn btn-primary" }, [icon("log-in", "small"), "লগইন"]);
   const forgotLink = h("a", { href: "#" }, "পাসওয়ার্ড ভুলে গিয়েছি");
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "পাসওয়ার্ড"), pwWrap, errBox]));
   card.appendChild(loginBtn);
@@ -124,7 +124,7 @@ async function renderOtpStep(container, mobile, purpose, onDone, onBack) {
   const confirmWrap = passwordField("নতুন পাসওয়ার্ড আবার লিখুন");
   const confirmField = confirmWrap.querySelector("input");
   const errBox = h("div", { class: "field-error" });
-  const submitBtn = h("button", { class: "btn btn-primary" }, purpose === "reset" ? "পাসওয়ার্ড রিসেট করুন" : "নিশ্চিত করুন");
+  const submitBtn = h("button", { class: "btn btn-primary" }, [icon("check", "small"), purpose === "reset" ? "পাসওয়ার্ড রিসেট করুন" : "নিশ্চিত করুন"]);
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "ওটিপি কোড"), otpField]));
   // Shown when the recipient has hit their daily SMS cap - the OTP flow
   // still continues (the field stays usable in case the person already
@@ -189,7 +189,7 @@ ViewsPublic.forgotPassword = function (view) {
   const box = h("div");
   view.appendChild(box);
   const mobileField = h("input", { type: "tel", maxlength: "11", placeholder: "01XXXXXXXXX" });
-  const btn = h("button", { class: "btn btn-primary" }, "OTP পাঠান");
+  const btn = h("button", { class: "btn btn-primary" }, [icon("message-square", "small"), "OTP পাঠান"]);
   box.appendChild(h("div", { class: "card stack" }, [
     h("div", { class: "field" }, [h("label", {}, "মোবাইল নাম্বার"), mobileField]), btn,
   ]));
@@ -288,7 +288,7 @@ function renderBloodGroupStep(view, presetGroup) {
   ]));
   const countLine = h("p", { class: "muted" });
   const groupErr = h("div", { class: "field-error" });
-  const continueBtn = h("button", { class: "btn btn-primary", style: "display:none" }, "এগিয়ে যান");
+  const continueBtn = h("button", { class: "btn btn-primary", style: "display:none" }, [icon("arrow-right", "small"), "এগিয়ে যান"]);
   // Alternative to continueBtn: all eligible donors at once, as a list/table
   // (views-seeklist.js), so far-away donors can be skipped at a glance. Only
   // offered while the admin has the list view turned on.
@@ -719,7 +719,7 @@ function renderCallStatusButtons(statusBox, box, donor, bloodGroup, callBtn, wha
   ];
   const row = h("div", { class: "stack" });
   options.forEach((opt) => {
-    row.appendChild(h("button", { class: "btn btn-outline" + (opt.tone ? " " + opt.tone : ""), onclick: () => handleCallStatus(statusBox, box, donor, bloodGroup, opt.key, callBtn, whatsappBtn, skipBtn) }, opt.label));
+    row.appendChild(h("button", { class: "btn btn-outline" + (opt.tone ? " " + opt.tone : ""), onclick: () => handleCallStatus(statusBox, box, donor, bloodGroup, opt.key, callBtn, whatsappBtn, skipBtn) }, [icon(statusIcon(opt.key), "small"), opt.label]));
   });
   statusBox.appendChild(row);
   statusBox.appendChild(h("p", { class: "small muted", style: "margin-top:10px" },
@@ -763,9 +763,9 @@ function renderReasonSubScreen(statusBox, box, donor, bloodGroup, callBtn, whats
       const text = customField.value.trim();
       if (!text) { toast("লিখুন"); return; }
       submitCallStatus(statusBox, box, donor, bloodGroup, status, text, callBtn, whatsappBtn, skipBtn);
-    } }, "সাবমিট করুন");
+    } }, [icon("send", "small"), "সাবমিট করুন"]);
     customField.oninput = () => { submitCustomBtn.style.display = customField.value.trim() ? "block" : "none"; };
-    card.appendChild(h("button", { class: "btn btn-outline", onclick: () => { customField.style.display = "block"; customField.focus(); } }, "কাষ্টম ব্যখ্যা"));
+    card.appendChild(h("button", { class: "btn btn-outline", onclick: () => { customField.style.display = "block"; customField.focus(); } }, [icon("message-square-text", "small"), "কাষ্টম ব্যখ্যা"]));
     card.appendChild(customField);
     card.appendChild(submitCustomBtn);
   }
@@ -842,7 +842,7 @@ async function renderDonorInfoForm(box) {
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "সর্বশেষ রক্তদানের তারিখ (যদি থাকে)"), dateField]));
   const addrField = h("input", { type: "text", placeholder: "যেমনঃ পাঁচলাইশ, চট্টগ্রাম" });
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "সংক্ষিপ্ত ঠিকানা"), addrField]));
-  const submitBtn = h("button", { class: "btn btn-accent" }, "সাবমিট করুন");
+  const submitBtn = h("button", { class: "btn btn-accent" }, [icon("send", "small"), "সাবমিট করুন"]);
   card.appendChild(submitBtn);
   box.appendChild(card);
   enterSubmits([dateField, addrField], submitBtn);
