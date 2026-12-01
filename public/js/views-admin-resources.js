@@ -184,7 +184,7 @@ ViewsAdmin.resources = async function (view) {
     box.appendChild(h("div", { class: "btn-row", style: "margin-bottom:12px" }, [
       h("button", { class: "btn btn-primary", onclick: () => openEditor(null, data) }, [icon("plus", "small"), "নতুন রিসোর্স যোগ করুন"]),
     ]));
-    box.appendChild(h("p", { class: "small muted" }, "ক্রম বদলাতে বাম পাশের হ্যান্ডেল ধরে টেনে নামান। \"অ্যাডমিনের সাজানো\" সর্টিং বেছে নিলে এই ক্রম ব্যবহার হবে।"));
+    box.appendChild(h("p", { class: "small muted" }, "ক্রম বদলাতে বাম পাশের হ্যান্ডেল ধরে টেনে নামান। \"ম্যানুয়াল\" সর্টিং বেছে নিলে এই ক্রম ব্যবহার হবে।"));
     const list = h("div", { class: "res-admin-list" });
     data.resources.forEach((r) => {
       const statusText = r.status === "pending" ? "অপেক্ষমান" : r.status === "rejected" ? "বাতিল" : (r.pendingEdit ? "এডিট অপেক্ষমান" : "অনুমোদিত");

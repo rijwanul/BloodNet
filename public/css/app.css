@@ -572,7 +572,7 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
 .res-head { margin-bottom: 14px; }
 .res-gear { border: none; background: var(--surface-2); color: var(--primary); width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .res-filters { display: flex; flex-wrap: wrap; gap: 0 12px; }
-.res-filters .field { flex: 1 1 200px; min-width: 0; }
+.res-filters .field { flex: 1 1 170px; min-width: 0; } /* three side by side on desktop, wraps on phones */
 .res-list { display: flex; flex-direction: column; gap: 10px; }
 .res-card { display: flex; gap: 12px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); color: inherit; text-decoration: none; box-shadow: var(--shadow); }
 .res-card:hover { background: var(--surface-2); }

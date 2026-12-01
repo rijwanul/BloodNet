@@ -122,8 +122,7 @@ export async function resourcesPayload(env, params) {
   }
   const filterOptions = {
     categories: categories.filter((c) => catCount.get(c.id) > 0),
-    // If every resource is nationwide there is nothing to narrow down by division.
-    divisions: [...divCount.keys()].some((d) => d !== DIVISIONS[0]) ? DIVISIONS.filter((d) => divCount.get(d) > 0) : [],
+    divisions: DIVISIONS.filter((d) => divCount.get(d) > 0),
   };
 
   return {
