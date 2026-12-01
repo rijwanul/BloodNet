@@ -33,7 +33,19 @@ function refreshIcons() {
   _iconRefreshQueued = true;
   requestAnimationFrame(() => {
     _iconRefreshQueued = false;
-    if (window.lucide) window.lucide.createIcons();
+    // Nothing to convert: do nothing. (Important: see the note below.)
+    if (!window.lucide || !document.querySelector("i[data-lucide]")) return;
+    window.lucide.createIcons();
+    // Recent Lucide versions leave data-lucide="name" on the <svg> they create,
+    // and createIcons() replaces EVERY element that has it. Together with the
+    // MutationObserver below that meant every icon on the page was deleted and
+    // redrawn on every animation frame (hundreds of times a second). A click
+    // whose mouse-down and mouse-up land on different (replaced) elements is
+    // dropped by the browser, so clicking an icon (sidebar rail, the X on
+    // banners, the admin shield) failed on desktop, while text buttons and
+    // touch screens still worked. Dropping the attribute from the finished
+    // icons makes them permanent: only new placeholders are ever converted.
+    document.querySelectorAll("svg[data-lucide]").forEach((svg) => svg.removeAttribute("data-lucide"));
   });
 }
 
