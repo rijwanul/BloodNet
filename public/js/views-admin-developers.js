@@ -49,7 +49,7 @@ ViewsAdmin.developers = async function (view) {
       h("div", { class: "small muted" }, "ডেভেলপার > কী-এর নাম > ব্যবহার। মুছে ফেলা ও পুরনো কী-এর হিসাবও থাকে।"),
       renderUsageTree(data.report, data.endpoints),
     ]);
-    const closeBtn = h("button", { class: "btn btn-outline" }, "বন্ধ করুন");
+    const closeBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বন্ধ করুন"]);
     openModal({ title: `API ইউসেজ - ${d.name}`, body, actions: [closeBtn] });
     closeBtn.onclick = closeModal;
   }
@@ -74,7 +74,7 @@ ViewsAdmin.developers = async function (view) {
       body.appendChild(h("div", { class: "field" }, [h("label", {}, `${DEV_ENDPOINT_NAMES[ep]} - মাসিক / মোট`), h("div", { class: "dev-link-row" }, [m, t])]));
     });
     const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
-    const cancelBtn = h("button", { class: "btn btn-outline" }, "বন্ধ করুন");
+    const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বন্ধ করুন"]);
     openModal({ title: `লিমিট - ${d.name}`, body, actions: [cancelBtn, saveBtn] });
     cancelBtn.onclick = closeModal;
     saveBtn.onclick = async () => {
@@ -90,8 +90,8 @@ ViewsAdmin.developers = async function (view) {
 
   function rejectFlow(d) {
     const reasonF = h("textarea", { rows: "3", maxlength: "200", placeholder: "বাতিলের কারণ লিখুন (ইউজার নোটিফিকেশনে দেখবেন)" });
-    const okBtn = h("button", { class: "btn btn-danger" }, "বাতিল করুন");
-    const noBtn = h("button", { class: "btn btn-outline" }, "ফিরে যান");
+    const okBtn = h("button", { class: "btn btn-danger" }, [icon("x", "small"), "বাতিল করুন"]);
+    const noBtn = h("button", { class: "btn btn-outline" }, [icon("arrow-left", "small"), "ফিরে যান"]);
     openModal({ title: "বাতিলের কারণ", body: h("div", { class: "field" }, reasonF), actions: [noBtn, okBtn] });
     noBtn.onclick = closeModal;
     okBtn.onclick = async () => {

@@ -34,7 +34,7 @@ function resImageField(initialUrl, keys) {
   const fileInput = h("input", { type: "file", accept: "image/*" });
   const urlInput = h("input", { type: "text", placeholder: "অথবা ছবির লিংক দিন (https://...)" });
   urlInput.value = initialUrl || "";
-  const removeBtn = h("button", { type: "button", class: "btn btn-sm btn-outline", style: initialUrl ? "" : "display:none" }, "ছবি সরান");
+  const removeBtn = h("button", { type: "button", class: "btn btn-sm btn-outline", style: initialUrl ? "" : "display:none" }, [icon("trash-2", "small"), "ছবি সরান"]);
   let base64 = null;
   let changed = false;
 
@@ -186,7 +186,7 @@ async function openResourceSettings(onSaved) {
     h("div", { class: "field" }, [h("label", {}, "ডিফল্ট ছবি (লোগো না থাকলে দেখাবে)"), img.el]),
   ]);
   const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
-  const cancelBtn = h("button", { class: "btn btn-outline" }, "বন্ধ করুন");
+  const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বন্ধ করুন"]);
   openModal({ title: "রিসোর্সেস সেটিংস", body, actions: [cancelBtn, saveBtn] });
   cancelBtn.onclick = closeModal;
   saveBtn.onclick = async () => {

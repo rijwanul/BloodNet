@@ -94,8 +94,8 @@ ViewsAdmin.resources = async function (view) {
       mark("category_id", catSel), mark("division", divSel), mark("area", areaF),
       h("label", { class: "checkbox-row", for: "resSeekCb" }, [seekCb, h("span", { class: "lbl" }, "\"রক্ত দরকার\" পেজে দেখান (ডোনার না থাকলে)")]),
     ]);
-    const saveBtn = h("button", { class: "btn btn-primary" }, o.approve ? "অনুমোদন করুন" : (r ? "সংরক্ষণ" : "যোগ করুন"));
-    const cancelBtn = h("button", { class: "btn btn-outline" }, "বন্ধ করুন");
+    const saveBtn = h("button", { class: "btn btn-primary" }, [icon(o.approve ? "check" : (r ? "save" : "plus"), "small"), o.approve ? "অনুমোদন করুন" : (r ? "সংরক্ষণ" : "যোগ করুন")]);
+    const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বন্ধ করুন"]);
     openModal({ title: r ? "রিসোর্স এডিট" : "নতুন রিসোর্স", body, actions: [cancelBtn, saveBtn] });
     cancelBtn.onclick = closeModal;
     saveBtn.onclick = async () => {
@@ -117,8 +117,8 @@ ViewsAdmin.resources = async function (view) {
 
   async function rejectFlow(r) {
     const reasonF = h("textarea", { rows: "3", maxlength: "200", placeholder: "বাতিলের কারণ লিখুন (ইউজার নোটিফিকেশনে দেখবেন)" });
-    const okBtn = h("button", { class: "btn btn-danger" }, "বাতিল করুন");
-    const noBtn = h("button", { class: "btn btn-outline" }, "ফিরে যান");
+    const okBtn = h("button", { class: "btn btn-danger" }, [icon("x", "small"), "বাতিল করুন"]);
+    const noBtn = h("button", { class: "btn btn-outline" }, [icon("arrow-left", "small"), "ফিরে যান"]);
     openModal({ title: "বাতিলের কারণ", body: h("div", { class: "field" }, reasonF), actions: [noBtn, okBtn] });
     noBtn.onclick = closeModal;
     okBtn.onclick = async () => {
@@ -222,11 +222,11 @@ ViewsAdmin.resources = async function (view) {
         h("span", { class: "drag-handle", title: "টেনে সাজান" }, icon("grip-vertical")),
         h("div", { class: "res-admin-row__main" }, nameF),
         h("div", { class: "btn-row res-admin-row__actions" }, [
-          h("button", { class: "btn btn-sm btn-outline", onclick: async () => { try { await API.put(`/api/admin/resource-categories/${c.id}`, { name: nameF.value }); toast("আপডেট হয়েছে"); } catch (e) { toast(e.message); } } }, "সংরক্ষণ"),
-          isOthers ? null : h("button", { class: "btn btn-sm btn-danger", onclick: async () => {
+          h("button", { class: "icon-btn", title: "সংরক্ষণ", "aria-label": "সংরক্ষণ", onclick: async () => { try { await API.put(`/api/admin/resource-categories/${c.id}`, { name: nameF.value }); toast("আপডেট হয়েছে"); } catch (e) { toast(e.message); } } }, icon("save", "small")),
+          isOthers ? null : h("button", { class: "icon-btn icon-btn--danger", title: "ডিলিট", "aria-label": "ডিলিট", onclick: async () => {
             if (!(await confirmModal(`"${c.name}" ডিলিট করবেন? এই ক্যাটাগরির রিসোর্স "অন্যান্য"-তে চলে যাবে।`))) return;
             try { await API.del(`/api/admin/resource-categories/${c.id}`); toast("ডিলিট হয়েছে"); show(); } catch (e) { toast(e.message); }
-          } }, "ডিলিট"),
+          } }, icon("trash-2", "small")),
         ]),
       ]);
       list.appendChild(row);
@@ -236,7 +236,7 @@ ViewsAdmin.resources = async function (view) {
       try { await API.post("/api/admin/resource-categories/reorder", { ids }); toast("ক্রম সংরক্ষিত হয়েছে"); } catch (e) { toast(e.message); show(); }
     });
     const newF = h("input", { type: "text", maxlength: "40", placeholder: "নতুন ক্যাটাগরির নাম" });
-    const addBtn = h("button", { class: "btn btn-primary" }, "যোগ করুন");
+    const addBtn = h("button", { class: "btn btn-primary" }, [icon("plus", "small"), "যোগ করুন"]);
     box.appendChild(h("div", { class: "card stack" }, [h("h3", {}, "নতুন ক্যাটাগরি"), h("div", { class: "field" }, newF), addBtn]));
     enterSubmits([newF], addBtn);
     addBtn.onclick = async () => {
@@ -250,7 +250,7 @@ ViewsAdmin.resources = async function (view) {
     const daysF = h("input", { type: "number", min: "0", max: "365" }); daysF.value = s.newDays;
     const sortSel = resSelect(Object.entries(RES_SORT_LABELS), s.defaultSort);
     const img = resImageField(s.defaultImage, { base64: "defaultImageBase64", url: "defaultImageUrl" });
-    const saveBtn = h("button", { class: "btn btn-primary" }, "সংরক্ষণ করুন");
+    const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
     box.appendChild(h("div", { class: "card stack" }, [
       h("div", { class: "field" }, [h("label", {}, "কত দিন পর্যন্ত \"নতুন\" দেখাবে"), daysF]),
       h("div", { class: "field" }, [h("label", {}, "ডিফল্ট সাজানো"), sortSel]),
