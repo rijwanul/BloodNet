@@ -46,7 +46,7 @@ ViewsAbout.page = async function (view) {
         list.appendChild(h("a", { href: p.url, target: "_blank", rel: "noopener noreferrer", class: "res-card" }, [
           logo,
           h("div", { class: "res-body" }, [
-            h("div", { class: "res-title" }, [h("b", {}, p.title), p.isPrimary ? h("span", { class: "badge badge-on res-new" }, en ? "Primary" : "প্রাইমারি") : null]),
+            h("div", { class: "res-title" }, [h("b", {}, p.title)]),
             p.description ? h("div", { class: "small res-desc" }, p.description) : null,
             h("div", { class: "res-by" }, p.domain),
           ]),
