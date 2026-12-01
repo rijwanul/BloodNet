@@ -1561,7 +1561,7 @@ ViewsAdmin.multisiteBranding = async function (view) {
     brands.forEach((b) => {
       const row = h("div", { class: "card card--clickable row", style: "justify-content:space-between;align-items:center" });
       row.appendChild(h("div", {}, [
-        h("b", {}, b.domain),
+        h("div", { class: "res-title" }, [h("b", {}, b.domain), b.is_primary ? h("span", { class: "badge badge-on" }, "প্রাইমারি") : null]),
         h("div", { class: "small muted" }, b.site_title || "(ডিফল্ট টাইটেল ব্যবহৃত হবে)"),
       ]));
       row.appendChild(icon("chevron-right", "small"));
@@ -1581,11 +1581,37 @@ ViewsAdmin.multisiteBranding = async function (view) {
     const faviconF = h("input", { type: "text", placeholder: "খালি রাখলে ডিফল্ট ফেভিকন ব্যবহৃত হবে (URL)" });
     faviconF.value = existing ? (existing.favicon_url || "") : "";
 
+    // Footer / About page details of this site.
+    const ex = existing || {};
+    let socialData = {};
+    try { socialData = JSON.parse(ex.social_json || "{}") || {}; } catch { socialData = {}; }
+    const SOCIAL_FIELDS = [["facebook", "Facebook পেইজ"], ["facebook_group", "Facebook গ্রুপ"], ["telegram", "Telegram"], ["whatsapp", "WhatsApp"], ["youtube", "YouTube"], ["instagram", "Instagram"], ["x", "X (Twitter)"], ["linkedin", "LinkedIn"], ["github", "GitHub"], ["website", "ওয়েবসাইট"]];
+    const socialFs = {};
+    const socialBox = h("div", { class: "stack" });
+    SOCIAL_FIELDS.forEach(([k, label]) => {
+      const f = h("input", { type: "text", placeholder: "https://..." }); f.value = socialData[k] || "";
+      socialFs[k] = f;
+      socialBox.appendChild(h("div", { class: "field" }, [h("label", {}, label), f]));
+    });
+    const email1F = h("input", { type: "text", placeholder: "খালি রাখলে প্রাইমারি সাইটের ইমেইল দেখাবে" }); email1F.value = ex.email1 || "";
+    const email2F = h("input", { type: "text", placeholder: "ঐচ্ছিক" }); email2F.value = ex.email2 || "";
+    const descF = h("textarea", { rows: "2", maxlength: "200", placeholder: "আমাদের সম্পর্কে পেইজের পার্টনার কার্ডে দেখাবে (ঐচ্ছিক)" }); descF.value = ex.description || "";
+    const primaryCb = h("input", { type: "checkbox", id: "msPrimaryCb" }); primaryCb.checked = !!ex.is_primary;
+    const aboutCb = h("input", { type: "checkbox", id: "msAboutCb" }); aboutCb.checked = existing ? ex.show_in_about !== 0 : true;
+
     const body = h("div", { class: "stack" }, [
       h("div", { class: "field" }, [h("label", {}, "ডোমেইন / সাবডোমেইন"), domainF, h("div", { class: "field-hint" }, "ঠিক যেভাবে ব্রাউজারের URL বারে দেখা যায় (http:// ছাড়া) - যেমনঃ dhaka.example.com")]),
       h("div", { class: "field" }, [h("label", {}, "সাইট টাইটেল"), titleF]),
       h("div", { class: "field" }, [h("label", {}, "লোগো URL"), logoF]),
       h("div", { class: "field" }, [h("label", {}, "ফেভিকন URL"), faviconF]),
+      h("h4", {}, "ফুটার ও আমাদের সম্পর্কে পেইজ"),
+      h("label", { class: "checkbox-row", for: "msPrimaryCb" }, [primaryCb, h("span", { class: "lbl" }, "প্রাইমারি সাইট (ইমেইল না থাকলে সবাই এই সাইটের ইমেইল দেখাবে; তালিকার বাইরের ডোমেইনেও এর ফুটার দেখাবে)")]),
+      h("label", { class: "checkbox-row", for: "msAboutCb" }, [aboutCb, h("span", { class: "lbl" }, "আমাদের সম্পর্কে পেইজের পার্টনার তালিকায় দেখান")]),
+      h("div", { class: "field" }, [h("label", {}, "সংক্ষিপ্ত বিবরণ"), descF]),
+      h("div", { class: "field" }, [h("label", {}, "যোগাযোগের ইমেইল ১"), email1F]),
+      h("div", { class: "field" }, [h("label", {}, "যোগাযোগের ইমেইল ২"), email2F]),
+      h("label", {}, "সোশ্যাল মিডিয়া লিংক (খালি থাকলে দেখাবে না)"),
+      socialBox,
     ]);
 
     const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ"]);
@@ -1605,7 +1631,13 @@ ViewsAdmin.multisiteBranding = async function (view) {
 
     saveBtn.onclick = async () => {
       if (!domainF.value.trim()) { toast("ডোমেইন দিন"); return; }
-      const payload = { domain: domainF.value, siteTitle: titleF.value, logoUrl: logoF.value, faviconUrl: faviconF.value };
+      const social = {};
+      Object.entries(socialFs).forEach(([k, f]) => { social[k] = f.value; });
+      const payload = {
+        domain: domainF.value, siteTitle: titleF.value, logoUrl: logoF.value, faviconUrl: faviconF.value,
+        isPrimary: primaryCb.checked, showInAbout: aboutCb.checked, description: descF.value,
+        email1: email1F.value, email2: email2F.value, social,
+      };
       try {
         if (isNew) await API.post("/api/admin/multisite-branding", payload);
         else await API.put(`/api/admin/multisite-branding/${existing.id}`, payload);
@@ -1620,7 +1652,40 @@ ViewsAdmin.multisiteBranding = async function (view) {
 
   addBtn.onclick = () => openBrandModal(null);
 
+  // Text of the public "আমাদের সম্পর্কে" page (Bengali and English).
+  const aboutCard = h("div", { class: "card stack", style: "margin-top:20px" });
+  content.appendChild(aboutCard);
+  async function loadAbout() {
+    const { texts } = await API.get("/api/admin/about-text");
+    const mk = (label, key, rows) => {
+      const f = h("textarea", { rows: String(rows), maxlength: "4000" }); f.value = texts[key];
+      aboutCard.appendChild(h("div", { class: "field" }, [h("label", {}, label), f]));
+      return f;
+    };
+    aboutCard.appendChild(h("h3", {}, "আমাদের সম্পর্কে পেইজের লেখা"));
+    aboutCard.appendChild(h("p", { class: "small muted" }, "অনুচ্ছেদ আলাদা করতে মাঝে একটি ফাঁকা লাইন দিন। পার্টনার ইনিশিয়েটিভস তালিকা উপরের ডোমেইনগুলো থেকে নিজে থেকেই আসে।"));
+    const fs = {
+      about_intro_bn: mk("পরিচিতি (বাংলা)", "about_intro_bn", 8),
+      about_intro_en: mk("পরিচিতি (English)", "about_intro_en", 8),
+      about_bloodbag_bn: mk("অনুপ্রেরণা - BloodBag (বাংলা)", "about_bloodbag_bn", 3),
+      about_bloodbag_en: mk("অনুপ্রেরণা - BloodBag (English)", "about_bloodbag_en", 3),
+    };
+    const saveBtn = h("button", { class: "btn btn-primary btn-inline" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
+    aboutCard.appendChild(saveBtn);
+    saveBtn.onclick = async () => {
+      saveBtn.disabled = true;
+      try {
+        const payload = {};
+        Object.entries(fs).forEach(([k, f]) => { payload[k] = f.value; });
+        await API.put("/api/admin/about-text", payload);
+        toast("সংরক্ষিত হয়েছে");
+      } catch (e) { toast(e.message); } finally { saveBtn.disabled = false; }
+    };
+  }
+
   await load();
+  await loadAbout();
+  refreshIcons();
 };
 
 ViewsAdmin.locations = async function (view) {

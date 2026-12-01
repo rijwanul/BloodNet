@@ -12,6 +12,7 @@ import * as admin from "./handlers/admin.js";
 import * as telegram from "./handlers/telegram.js";
 import * as resources from "./handlers/resources.js";
 import * as developers from "./handlers/developers.js";
+import * as about from "./handlers/about.js";
 import { handleApiV1 } from "./handlers/apiv1.js";
 import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
@@ -312,6 +313,9 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/profile/delete" && method === "POST") return profile.handleProfileDelete(request, env);
   if (seg[1] === "u" && seg[2] && method === "GET") return profile.handlePublicProfile(request, env, decodeURIComponent(seg[2]), ctx);
 
+  // ---- ABOUT PAGE (public) ----
+  if (path === "/api/about" && method === "GET") return about.handleAbout(request, env);
+
   // ---- DEVELOPER API (key-authenticated, rate limited) ----
   if (path === "/api/v1" || path.startsWith("/api/v1/")) return handleApiV1(request, env, ctx, path);
 
@@ -379,6 +383,8 @@ async function routeApi(request, env, path, ctx) {
   if (seg[2] === "locations" && seg[3] && method === "PUT") return admin.handleLocationUpdate(request, env, seg[3]);
   if (seg[2] === "locations" && seg[3] && method === "DELETE") return admin.handleLocationDelete(request, env, seg[3]);
 
+  if (path === "/api/admin/about-text" && method === "GET") return about.handleAboutTextGet(request, env);
+  if (path === "/api/admin/about-text" && method === "PUT") return about.handleAboutTextUpdate(request, env);
   if (path === "/api/admin/pending-counts" && method === "GET") return developers.handleAdminPendingCounts(request, env);
   if (path === "/api/admin/developers" && method === "GET") return developers.handleAdminDevelopersList(request, env);
   if (path === "/api/admin/developers/settings" && method === "PUT") return developers.handleAdminDeveloperSettings(request, env);
