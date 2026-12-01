@@ -569,3 +569,23 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
 .res-admin-row__actions { flex: 0 0 auto; }
 .res-admin-row__actions .btn { flex: 0 0 auto; }
 .drag-handle { cursor: grab; touch-action: none; color: var(--ink-soft); display: flex; padding: 6px; user-select: none; }
+
+/* ---------- developers (ডেভেলপারস) ---------- */
+.nav-badge { margin-left: 4px; padding: 1px 7px; font-size: 0.7rem; }
+.dev-link-row { display: flex; gap: 8px; }
+.dev-link-row select { flex: 0 0 130px; }
+.dev-link-row input { flex: 1; min-width: 0; }
+.dev-key-card { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
+.dev-key { display: block; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem; word-break: break-all; background: var(--surface); padding: 8px; border-radius: 6px; user-select: all; }
+.dev-key-actions { flex-wrap: wrap; }
+.dev-key-actions .btn { flex: 0 0 auto; }
+.dev-rename { display: flex; gap: 8px; }
+.dev-rename input { flex: 1; min-width: 0; }
+.dev-meter__bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 4px; }
+.dev-meter__fill { height: 100%; background: var(--accent); }
+.dev-meter__fill--hot { background: var(--danger); }
+.dev-usage-key { display: flex; flex-direction: column; gap: 6px; }
+.table-scroll { overflow-x: auto; }
+.dev-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.dev-table th, .dev-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.dev-docs-frame { width: 100%; height: calc(100vh - 160px); min-height: 500px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
