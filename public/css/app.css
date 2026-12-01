@@ -669,3 +669,7 @@ body[data-footer] #app { flex: 1 0 auto; min-height: 0; padding-bottom: 0; }
 .about-text p { margin: 0; line-height: 1.75; }
 
 .about-links { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.menu-item--logout { width: 100%; margin-top: 18px; cursor: pointer; text-align: left; font: inherit; }
+.menu-item--logout .menu-item__icon { color: var(--danger); }
+@media (min-width: 900px) { .bottom-nav .sidebar-sub a.sidebar-logout { color: var(--danger); margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; } }

@@ -193,6 +193,7 @@ function renderBottomNav(activePath) {
       if (sidebarSubActive(it.href, activePath)) sa.classList.add("active");
       sub.appendChild(sa);
     });
+    sub.appendChild(h("a", { href: "#", class: "sidebar-logout", title: "লগআউট", onclick: (e) => { e.preventDefault(); doLogout(); } }, [icon("log-out"), h("span", {}, "লগআউট")]));
     group.appendChild(sub);
     nav.appendChild(group);
     if (open) loadMoreFlags(() => renderBottomNav(activePath));

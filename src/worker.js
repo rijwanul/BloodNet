@@ -330,6 +330,7 @@ async function routeApi(request, env, path, ctx) {
 
   // ---- RESOURCES (রিসোর্সেস) ----
   if (path === "/api/resources" && method === "GET") return resources.handleResourcesList(request, env, ctx);
+  if (path === "/api/upload-image" && method === "POST") return resources.handleImageUpload(request, env);
   if (path === "/api/resources" && method === "POST") return resources.handleResourceCreate(request, env);
   if (path === "/api/resources/mine" && method === "GET") return resources.handleMyResources(request, env);
   if (seg[1] === "resources" && seg[2] && method === "PUT") return resources.handleResourceUpdate(request, env, parseInt(seg[2], 10));
