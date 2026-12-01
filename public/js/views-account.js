@@ -1228,6 +1228,10 @@ ViewsAccount.notifications = async function (view) {
   };
   card.appendChild(clearBtn);
   view.appendChild(card);
+  view.appendChild(h("p", { class: "small muted footnote" }, [
+    "কল সংক্রান্ত নটিফিকেশন দেখতে ",
+    h("a", { href: "/calls", "data-link": "" }, "কল হিষ্ট্রি পেইজে ভিজিট করুন..."),
+  ]));
 };
 
 // -------------------------------------------------------------- SMS PREFERENCES
