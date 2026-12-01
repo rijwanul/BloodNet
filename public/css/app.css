@@ -591,7 +591,8 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
 .dev-key-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
 .dev-key-row__icon { color: var(--ink-soft); display: flex; }
 .dev-key-row__main { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.dev-key-row__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.dev-key-row__actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dev-switch { margin-right: 6px; }
 .dev-key-list { display: flex; flex-direction: column; gap: 8px; }
 .dev-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
 .dev-meter__bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 4px; }

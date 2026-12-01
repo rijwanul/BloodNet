@@ -147,6 +147,26 @@ function simpleModal(title, body, extraActions) {
   closeBtn.onclick = closeModal;
 }
 
+
+// On/off switch for a key (replaces a pause/play button).
+function keySwitch(k) {
+  const cb = h("input", { type: "checkbox" });
+  cb.checked = k.status === "active";
+  cb.onchange = async () => {
+    const want = cb.checked;
+    cb.disabled = true;
+    try {
+      await API.put(`/api/developer/keys/${k.id}`, { status: want ? "active" : "disabled" });
+      toast(want ? "কী চালু হয়েছে" : "কী বন্ধ হয়েছে");
+      ViewsDevelopers.home(document.getElementById("view"));
+    } catch (e) { cb.checked = !want; toast(e.message); } finally { cb.disabled = false; }
+  };
+  const sw = h("label", { class: "switch dev-switch", title: "কী চালু/বন্ধ" });
+  sw.appendChild(cb);
+  sw.appendChild(h("span", { class: "track" }));
+  return sw;
+}
+
 function renderDevDashboard(view, box, data) {
   const reload = () => ViewsDevelopers.home(view);
   const act = (fn) => async () => { try { await fn(); } catch (e) { toast(e.message); } };
@@ -185,12 +205,10 @@ function renderDevDashboard(view, box, data) {
         h("div", { class: "small muted" }, k.lastUsedAt ? "সর্বশেষ ব্যবহার: " + bnDateTime(k.lastUsedAt) : "এখনো ব্যবহার হয়নি"),
       ]),
       h("div", { class: "dev-key-row__actions" }, [
-        iconBtn("copy", "কী কপি করুন", act(async () => {
+        keySwitch(k),
+        iconBtn("clipboard", "কী কপি করুন", act(async () => {
           const r = await API.get(`/api/developer/keys/${k.id}/reveal`);
           try { await copyText(r.key); toast("কপি হয়েছে"); } catch { infoModal("কী কপি করে নিন:", { title: k.name, copyValue: r.key }); }
-        })),
-        iconBtn(active ? "pause" : "play", active ? "কী বন্ধ করুন" : "কী চালু করুন", act(async () => {
-          await API.put(`/api/developer/keys/${k.id}`, { status: active ? "disabled" : "active" }); reload();
         })),
         iconBtn("refresh-cw", "রিজেনারেট (নতুন কী, পুরনোটি বন্ধ)", act(async () => {
           if (!(await confirmModal("নতুন কী তৈরি হবে এবং পুরনোটি সাথে সাথে কাজ করা বন্ধ করবে। চালিয়ে যাবেন?", { confirmLabel: "রিজেনারেট" }))) return;
