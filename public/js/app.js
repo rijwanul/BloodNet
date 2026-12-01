@@ -18,6 +18,7 @@ const ROUTES = [
   { path: "/resources/mine", render: (p, v) => ViewsResources.mine(v) },
   { path: "/developers", render: (p, v) => ViewsDevelopers.home(v) },
   { path: "/developers/docs", render: (p, v) => ViewsDevelopers.docs(v) },
+  { path: "/about", render: (p, v) => ViewsAbout.page(v) },
   { path: "/more", render: (p, v) => ViewsAccount.more(v) },
   { path: "/notifications", render: (p, v) => ViewsAccount.notifications(v) },
   { path: "/telegram", render: (p, v) => ViewsAccount.telegram(v) },
@@ -271,6 +272,7 @@ async function route() {
   }
 
   renderBottomNav(path);
+  renderSiteFooter();
 
   const match = ROUTES.find((r) => r.path === path);
   if (match) {

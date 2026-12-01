@@ -6,6 +6,7 @@ import { hasPermission, isAnyAdmin, PERMISSIONS } from "../lib/permissions.js";
 import { logActivity } from "../lib/activity.js";
 import { getMe, setWebhook, deleteWebhook, deleteMessage } from "../lib/telegramApi.js";
 import { getStatTotals } from "../lib/stats.js";
+import { cleanFooterFields, footerFor } from "../lib/footer.js";
 
 async function requirePerm(request, env, permKey) {
   const user = await getCurrentUser(request, env);
@@ -703,7 +704,13 @@ export async function handlePublicSettings(request, env) {
   const settings = await getSettings(env.DB);
   const hostname = new URL(request.url).hostname;
   const brand = await getBrandForHostname(env, hostname);
+  let footer = { socials: {}, emails: [] };
+  try {
+    const { results: brandRows } = await env.DB.prepare("SELECT * FROM multisite_brands").all();
+    footer = footerFor(brandRows, settings.multisite_branding_enabled === "1", String(hostname).toLowerCase());
+  } catch { /* multisite footer columns not migrated yet */ }
   return ok({
+    footer,
     // A brand row's field can itself be blank (admin left it empty to
     // intentionally fall back to the site default for just that one
     // field) - so each override only applies when it's a non-empty string,
@@ -771,8 +778,12 @@ export async function handleMultisiteCreate(request, env) {
   if (!domain) return err("ডোমেইন দিন");
   const existing = await env.DB.prepare("SELECT id FROM multisite_brands WHERE domain = ?").bind(domain).first();
   if (existing) return err("এই ডোমেইনটি ইতিমধ্যে তালিকায় আছে");
-  await env.DB.prepare("INSERT INTO multisite_brands (domain, site_title, logo_url, favicon_url, sort_order) VALUES (?, ?, ?, ?, ?)")
-    .bind(domain, body.siteTitle || "", body.logoUrl || "", body.faviconUrl || "", parseInt(body.sortOrder, 10) || 0)
+  const f = cleanFooterFields(body);
+  if (f.error) return err(f.error);
+  const v = f.value;
+  if (v.is_primary) await env.DB.prepare("UPDATE multisite_brands SET is_primary = 0").run();
+  await env.DB.prepare("INSERT INTO multisite_brands (domain, site_title, logo_url, favicon_url, sort_order, is_primary, email1, email2, social_json, description, show_in_about) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(domain, body.siteTitle || "", body.logoUrl || "", body.faviconUrl || "", parseInt(body.sortOrder, 10) || 0, v.is_primary, v.email1, v.email2, v.social_json, v.description, v.show_in_about)
     .run();
   await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: `মাল্টিসাইট ব্র্যান্ডিং এন্ট্রি যোগ করেছেন (${domain})` });
   return ok({ created: true });
@@ -786,8 +797,12 @@ export async function handleMultisiteUpdate(request, env, id) {
   if (!domain) return err("ডোমেইন দিন");
   const existing = await env.DB.prepare("SELECT id FROM multisite_brands WHERE domain = ? AND id != ?").bind(domain, id).first();
   if (existing) return err("এই ডোমেইনটি ইতিমধ্যে অন্য একটি এন্ট্রিতে আছে");
-  await env.DB.prepare("UPDATE multisite_brands SET domain = ?, site_title = ?, logo_url = ?, favicon_url = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?")
-    .bind(domain, body.siteTitle || "", body.logoUrl || "", body.faviconUrl || "", parseInt(body.sortOrder, 10) || 0, id)
+  const f = cleanFooterFields(body);
+  if (f.error) return err(f.error);
+  const v = f.value;
+  if (v.is_primary) await env.DB.prepare("UPDATE multisite_brands SET is_primary = 0 WHERE id != ?").bind(id).run();
+  await env.DB.prepare("UPDATE multisite_brands SET domain = ?, site_title = ?, logo_url = ?, favicon_url = ?, sort_order = ?, is_primary = ?, email1 = ?, email2 = ?, social_json = ?, description = ?, show_in_about = ?, updated_at = datetime('now') WHERE id = ?")
+    .bind(domain, body.siteTitle || "", body.logoUrl || "", body.faviconUrl || "", parseInt(body.sortOrder, 10) || 0, v.is_primary, v.email1, v.email2, v.social_json, v.description, v.show_in_about, id)
     .run();
   await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: `মাল্টিসাইট ব্র্যান্ডিং এন্ট্রি আপডেট করেছেন (${domain})` });
   return ok({ updated: true });
