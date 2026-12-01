@@ -47,7 +47,7 @@ function renderAccountGate(container, { intro, onDone }) {
 
   const mobileField = h("input", { type: "tel", inputmode: "numeric", maxlength: "11", placeholder: "01XXXXXXXXX" });
   const mobileErr = h("div", { class: "field-error" });
-  const continueBtn = h("button", { class: "btn btn-primary" }, [icon("arrow-right", "small"), "এগিয়ে যান"]);
+  const continueBtn = h("button", { class: "btn btn-primary" }, ["এগিয়ে যান", icon("arrow-right", "small")]);
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "আপনার মোবাইল নাম্বার প্রদান করুন"), mobileField, mobileErr]));
   card.appendChild(continueBtn);
   container.appendChild(card);
@@ -288,11 +288,11 @@ function renderBloodGroupStep(view, presetGroup) {
   ]));
   const countLine = h("p", { class: "muted" });
   const groupErr = h("div", { class: "field-error" });
-  const continueBtn = h("button", { class: "btn btn-primary", style: "display:none" }, [icon("arrow-right", "small"), "এগিয়ে যান"]);
+  const continueBtn = h("button", { class: "btn btn-primary", style: "display:none" }, ["এগিয়ে যান", icon("arrow-right", "small")]);
   // Alternative to continueBtn: all eligible donors at once, as a list/table
   // (views-seeklist.js), so far-away donors can be skipped at a glance. Only
   // offered while the admin has the list view turned on.
-  const listBtn = h("button", { class: "btn btn-outline", style: "display:none" }, [icon("list", "small"), " তালিকা আকারে দেখুন"]);
+  const listBtn = h("button", { class: "btn btn-outline", style: "display:none" }, [icon("list", "small"), "তালিকা আকারে দেখুন"]);
   // Shown instead of continueBtn when the count comes back 0 - there's
   // nothing to search for regardless of login state, so a logged-out
   // visitor should see this immediately rather than being sent through
