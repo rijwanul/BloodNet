@@ -1,7 +1,7 @@
 // Public developer API: /api/v1/... (API key required, per-developer limits).
 // Kept separate from the website's own endpoints on purpose.
 import { json, isValidBloodGroup, BLOOD_GROUPS } from "../lib/util.js";
-import { normalizeBloodGroupParam } from "../lib/blood-group.js";
+import { normalizeBloodGroupParam, shortBloodGroupCode } from "../lib/blood-group.js";
 import { getSettings } from "../lib/settings.js";
 import { hashApiKey, devDefaults, usageSummary, blockedBy, recordHitStatements } from "../lib/developers.js";
 import { resourcesPayload } from "./resources.js";
@@ -64,8 +64,16 @@ async function endpointStatsDonors(env, url) {
   for (const r of results) {
     if (r.blood_group in byGroup) { byGroup[r.blood_group] = r.c; total += r.c; }
   }
-  if (wanted) return reply({ ok: true, bloodGroup: wanted, count: byGroup[wanted] });
-  return reply({ ok: true, total, byGroup });
+  // Link to the public seek page with the group pre-selected, in the same
+  // form the app's share button makes (short bg code + a random cache id).
+  const seekUrl = (g) => {
+    const rnd = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).padStart(4, "0").slice(0, 4);
+    return `${url.origin}/seek?bg=${shortBloodGroupCode(g)}&i=${rnd}`;
+  };
+  if (wanted) return reply({ ok: true, bloodGroup: wanted, count: byGroup[wanted], url: seekUrl(wanted) });
+  const urls = {};
+  for (const g of BLOOD_GROUPS) urls[g] = seekUrl(g);
+  return reply({ ok: true, total, byGroup, urls });
 }
 
 const ROUTES = {
@@ -208,6 +216,8 @@ function buildOpenApi(origin) {
                       byGroup: { type: "object", additionalProperties: { type: "integer" }, description: "Only without bloodGroup" },
                       bloodGroup: { type: "string", description: "Only with bloodGroup" },
                       count: { type: "integer", description: "Only with bloodGroup" },
+                      url: { type: "string", description: "Only with bloodGroup. Seek page link for that group, e.g. https://example.org/seek?bg=an&i=4fbn" },
+                      urls: { type: "object", additionalProperties: { type: "string" }, description: "Only without bloodGroup. Seek page link for every group." },
                     },
                   },
                 },

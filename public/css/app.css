@@ -606,3 +606,9 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
 @media (max-width: 640px) {
   .dev-form-grid, .dev-meters { grid-template-columns: 1fr; }
 }
+
+/* ---------- icon + text alignment inside buttons ---------- */
+.btn svg, .btn i[data-lucide] { width: 1.2em; height: 1.2em; flex: 0 0 auto; stroke-width: 2.2; }
+.btn svg { margin-top: -1px; }
+.btn-sm svg, .btn-sm i[data-lucide] { width: 1.15em; height: 1.15em; }
+.icon-btn svg { width: 18px; height: 18px; margin-top: 0; }
