@@ -24,6 +24,7 @@ ViewsAbout.page = async function (view) {
     const en = lang === "en";
     bnBtn.className = en ? "" : "active";
     enBtn.className = en ? "active" : "";
+    pageTitle.textContent = en ? "About" : "আমাদের সম্পর্কে";
     body.innerHTML = "";
     body.appendChild(h("div", { class: "card stack about-text" }, [
       h("h3", {}, en ? "About us" : "আমাদের সম্পর্কে"),
@@ -61,7 +62,8 @@ ViewsAbout.page = async function (view) {
 
   view.innerHTML = "";
   if (APP.user) view.appendChild(h("a", { href: "/more", "data-link": "", class: "back-link" }, [icon("chevron-left", "small"), " অন্যান্য"]));
-  view.appendChild(h("div", { class: "res-head" }, [h("h2", {}, "আমাদের সম্পর্কে / About"), toggle]));
+  const pageTitle = h("h2", {}, "");
+  view.appendChild(h("div", { class: "res-head" }, [pageTitle, toggle]));
   view.appendChild(body);
   render();
 };
