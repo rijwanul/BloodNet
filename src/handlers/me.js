@@ -2,7 +2,7 @@ import { ok, err, readJson } from "../lib/util.js";
 import { getSettings } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
-import { ensureDateReminder, holdBackDateReminder } from "../lib/notifications.js";
+import { ensureDateReminder, holdBackDateReminder, homeNotifications } from "../lib/notifications.js";
 import { parsePrefs, visibleSmsTypes, applyPrefsUpdate } from "../lib/msgprefs.js";
 import { visibleTelegramTypes, telegramFeatureOn, getPrimaryBot, sendTelegramToUser } from "../lib/telegramMessages.js";
 import { PAIR_TTL_SECONDS, pairKey } from "./telegramAccount.js";
@@ -58,6 +58,25 @@ export async function handleNotificationsClear(request, env) {
   // back (it returns after 30 days, or at once if the donation date changes).
   await holdBackDateReminder(env.DB, user);
   return ok({ cleared: true });
+}
+
+// Home page stack for any logged-in user (donors get the same data inside
+// /api/donor/status).
+export async function handleNotificationsHome(request, env) {
+  const user = await getCurrentUser(request, env);
+  if (!user) return err("লগইন প্রয়োজন", 401);
+  const home = await homeNotifications(env.DB, user.id);
+  return ok({ notifications: home.notifications, moreNotifications: home.more });
+}
+
+// "আরো N টি নটিফিকেশন": dismisses everything still stacked on the home page.
+export async function handleNotificationsDismissAll(request, env) {
+  const user = await getCurrentUser(request, env);
+  if (!user) return err("লগইন প্রয়োজন", 401);
+  const reminder = await env.DB.prepare("SELECT id FROM notifications WHERE user_id = ? AND kind = 'date_reminder' AND dismissed_at IS NULL LIMIT 1").bind(user.id).first();
+  await env.DB.prepare("UPDATE notifications SET dismissed_at = datetime('now') WHERE user_id = ? AND dismissed_at IS NULL AND kind != 'call_outcome'").bind(user.id).run();
+  if (reminder) await holdBackDateReminder(env.DB, user);
+  return ok({ dismissed: true });
 }
 
 export async function handleNotificationDismiss(request, env, id) {

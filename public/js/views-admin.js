@@ -3,7 +3,7 @@ const ViewsAdmin = {};
 const ADMIN_NAV_ITEMS = [
   ["/admin", "layout-dashboard", "এনালিটিক্স"],
   ["/admin/users", "users", "ইউজার লিষ্ট"],
-  ["/admin/external-sources", "external-link", "এক্সটার্নাল সোর্সেস"],
+  ["/admin/resources", "external-link", "রিসোর্সেস"],
   ["/admin/activity-log", "history", "এক্টিভিটি লগ"],
   ["/admin/sms", "message-square", "এসএমএস সেটিংস"],
   ["/admin/bulk-sms", "send", "বাল্ক এসএমএস"],
@@ -507,47 +507,6 @@ async function renderUserEditForm(area, u, onDone) {
     catch (e) { toast(e.message); }
   };
 }
-
-// ---------------------------------------------------------- EXTERNAL SOURCES
-ViewsAdmin.externalSources = async function (view) {
-  const content = adminPage(view, "এক্সটার্নাল সোর্সেস", "/admin/external-sources");
-  const listArea = h("div");
-  content.appendChild(listArea);
-
-  async function load() {
-    listArea.innerHTML = "";
-    const { sources } = await API.get("/api/admin/external-sources");
-    sources.forEach((s) => {
-      const nameF = h("input", { type: "text" }); nameF.value = s.name;
-      const urlF = h("input", { type: "text" }); urlF.value = s.url;
-      const row = h("div", { class: "card stack" }, [
-        h("div", { class: "field" }, [h("label", {}, "নাম"), nameF]),
-        h("div", { class: "field" }, [h("label", {}, "URL"), urlF]),
-        h("div", { class: "btn-row" }, [
-          h("button", { class: "btn btn-sm btn-outline", onclick: async () => { await API.put(`/api/admin/external-sources/${s.id}`, { name: nameF.value, url: urlF.value, sortOrder: s.sort_order }); toast("আপডেট হয়েছে"); } }, "সংরক্ষণ"),
-          h("button", { class: "btn btn-sm btn-danger", onclick: async () => { const sure = await confirmModal("ডিলিট করবেন?"); if (sure) { await API.del(`/api/admin/external-sources/${s.id}`); load(); } } }, "ডিলিট"),
-        ]),
-      ]);
-      listArea.appendChild(row);
-    });
-  }
-  await load();
-
-  const addCard = h("div", { class: "card stack" });
-  addCard.appendChild(h("h3", {}, "নতুন সোর্স"));
-  const newName = h("input", { type: "text", placeholder: "নাম" });
-  const newUrl = h("input", { type: "text", placeholder: "URL" });
-  addCard.appendChild(h("div", { class: "field" }, newName));
-  addCard.appendChild(h("div", { class: "field" }, newUrl));
-  const addBtn = h("button", { class: "btn btn-primary" }, "যোগ করুন");
-  addCard.appendChild(addBtn);
-  enterSubmits([newName, newUrl], addBtn);
-  addBtn.onclick = async () => {
-    try { await API.post("/api/admin/external-sources", { name: newName.value, url: newUrl.value }); toast("যোগ হয়েছে"); newName.value = ""; newUrl.value = ""; load(); }
-    catch (e) { toast(e.message); }
-  };
-  content.appendChild(addCard);
-};
 
 // -------------------------------------------------------------- TELEGRAM BOTS
 ViewsAdmin.telegramBots = async function (view) {

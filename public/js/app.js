@@ -12,6 +12,10 @@ const ROUTES = [
   { path: "/profile/privacy", render: (p, v) => ViewsAccount.profilePrivacy(v) },
   { path: "/calls", render: (p, v) => ViewsAccount.calls(v) },
   { path: "/settings", render: (p, v) => ViewsAccount.settings(v) },
+  { path: "/resources", render: (p, v) => ViewsResources.list(v) },
+  { path: "/resources/add", render: (p, v) => ViewsResources.form(v) },
+  { path: "/resources/edit", render: (p, v) => ViewsResources.form(v) },
+  { path: "/resources/mine", render: (p, v) => ViewsResources.mine(v) },
   { path: "/more", render: (p, v) => ViewsAccount.more(v) },
   { path: "/notifications", render: (p, v) => ViewsAccount.notifications(v) },
   { path: "/telegram", render: (p, v) => ViewsAccount.telegram(v) },
@@ -19,7 +23,8 @@ const ROUTES = [
   { path: "/stop-sms", render: (p, v) => ViewsAccount.stopSms(v) },
   { path: "/admin", render: (p, v) => ViewsAdmin.dashboard(v) },
   { path: "/admin/users", render: (p, v) => ViewsAdmin.users(v) },
-  { path: "/admin/external-sources", render: (p, v) => ViewsAdmin.externalSources(v) },
+  { path: "/admin/resources", render: (p, v) => ViewsAdmin.resources(v) },
+  { path: "/admin/external-sources", render: (p, v) => ViewsAdmin.resources(v) },
   { path: "/admin/activity-log", render: (p, v) => ViewsAdmin.activityLog(v) },
   { path: "/admin/sms", render: (p, v) => ViewsAdmin.smsSettings(v) },
   { path: "/admin/telegram-messages", render: (p, v) => ViewsAdmin.telegramMessages(v) },
@@ -130,7 +135,7 @@ function renderBottomNav(activePath) {
   items.forEach(([path, iconName, label]) => {
     const isActive = path === profileHref
       ? (activePath === "/profile" || activePath === profileHref)
-      : path === "/more" ? ["/more", "/settings", "/notifications", "/sms-preferences", "/telegram"].includes(activePath)
+      : path === "/more" ? ["/more", "/settings", "/notifications", "/sms-preferences", "/telegram", "/resources", "/resources/add", "/resources/edit", "/resources/mine"].includes(activePath)
       : activePath === path;
     const a = h("a", { href: path, "data-link": "", title: label }, [icon(iconName), h("span", {}, label)]);
     if (isActive) a.classList.add("active");
@@ -191,7 +196,7 @@ async function route() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
 
   // Gate donor-only / admin-only routes.
-  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/more", "/notifications", "/sms-preferences", "/telegram"].includes(path) && !APP.user) {
+  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/more", "/notifications", "/sms-preferences", "/telegram", "/resources/add", "/resources/edit", "/resources/mine"].includes(path) && !APP.user) {
     return navigate("/login");
   }
   if (path.startsWith("/admin") && !(APP.user && (APP.user.isAdmin || APP.user.isRootAdmin))) {

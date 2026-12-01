@@ -1,3 +1,4 @@
+import { seekSources } from "../lib/resources.js";
 // Telegram bot integration - webhook entry point + reply logic.
 // See the implementation plan this was built from for the full spec (§2-§6).
 // Reuses handleSeekCount's underlying query logic (not the HTTP endpoint
@@ -99,8 +100,7 @@ async function getDonorCount(env, bloodGroup) {
 }
 
 async function getExternalSources(env) {
-  const { results } = await env.DB.prepare("SELECT name, url FROM external_sources ORDER BY sort_order ASC").all();
-  return results;
+  return seekSources(env.DB);
 }
 
 // Adapts admin.js's byGroup analytics query, scoped the same way

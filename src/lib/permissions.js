@@ -8,7 +8,7 @@ export const PERMISSIONS = [
   { key: "send_bulk_sms", label: "বাল্ক এসএমএস পাঠানো" },
   { key: "manage_site_apis", label: "সাইট এপিআই (ImgBB, GreenSMS, DonorBD)" },
   { key: "manage_locations", label: "লোকেশন লিস্ট" },
-  { key: "manage_external_sources", label: "এক্সটার্নাল সোর্সেস" },
+  { key: "manage_external_sources", label: "রিসোর্সেস" },
   { key: "view_activity_log", label: "এক্টিভিটি লগ দেখা" },
   { key: "manage_site_settings", label: "সাইট সেটিংস (টাইটেল, লোগো, থিম, ওয়েলকাম মেসেজ ইত্যাদি)" },
   { key: "manage_telegram_bots", label: "টেলিগ্রাম বটস ও লগ" },

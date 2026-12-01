@@ -1,3 +1,4 @@
+import { seekSources } from "../lib/resources.js";
 import { ok, err, readJson, isValidBloodGroup, nowIso, maskMobile, BLOOD_GROUPS } from "../lib/util.js";
 import { getSettings, settingInt } from "../lib/settings.js";
 import { getCurrentUser, publicUserFields } from "../lib/authctx.js";
@@ -61,8 +62,7 @@ export async function handleSeekCount(request, env, ctx) {
   // land on the exact same "no donors" message afterwards.
   let externalSources = [];
   if (row.c === 0) {
-    const { results } = await env.DB.prepare("SELECT name, url FROM external_sources ORDER BY sort_order ASC").all();
-    externalSources = results;
+    externalSources = await seekSources(env.DB);
   }
   return ok({ count: row.c, externalSources });
 }
@@ -203,9 +203,9 @@ export async function handleSeekLock(request, env) {
     // the NEXT /api/seek/lock call for this requester+group starts fresh,
     // rather than waiting on the unrelated call-limit rate-window to expire.
     // Neither of these depends on the other's result.
-    const [, { results: sources }] = await Promise.all([
+    const [, sources] = await Promise.all([
       env.DB.prepare("DELETE FROM seek_exclusions WHERE requester_id = ? AND blood_group = ?").bind(requester.id, bloodGroup).run(),
-      env.DB.prepare("SELECT name, url FROM external_sources ORDER BY sort_order ASC").all(),
+      seekSources(env.DB),
     ]);
     return ok({ donor: null, externalSources: sources });
   }
@@ -657,6 +657,5 @@ export async function handleSeekState(request, env) {
 }
 
 export async function handleExternalSources(request, env) {
-  const { results } = await env.DB.prepare("SELECT name, url FROM external_sources ORDER BY sort_order ASC").all();
-  return ok({ sources: results });
+  return ok({ sources: await seekSources(env.DB) });
 }

@@ -117,7 +117,7 @@ export const BUILTIN_RESERVED_SLUGS = [
   "seek", "join", "login", "logout", "register", "forgot-password", "quick",
   "profile", "profile-edit", "calls", "settings", "admin", "api", "u",
   "assets", "img", "css", "js", "static", "help", "about", "contact",
-  "privacy", "terms", "index", "home", "more", "notifications", "sms-preferences", "stop-sms", "telegram",
+  "privacy", "terms", "index", "home", "more", "resources", "notifications", "sms-preferences", "stop-sms", "telegram",
 ];
 
 export async function getReservedSlugSet(db) {

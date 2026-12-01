@@ -603,39 +603,6 @@ export async function handleLocationDelete(request, env, id) {
   return ok({ deleted: true });
 }
 
-// ------------------------------------------------------- EXTERNAL SOURCES
-export async function handleExtSourcesList(request, env) {
-  const { results } = await env.DB.prepare("SELECT * FROM external_sources ORDER BY sort_order ASC").all();
-  return ok({ sources: results });
-}
-
-export async function handleExtSourceCreate(request, env) {
-  const { user: admin, resp } = await requirePerm(request, env, "manage_external_sources");
-  if (resp) return resp;
-  const body = await readJson(request);
-  if (!body.name || !body.url) return err("নাম এবং URL দিন");
-  const res = await env.DB.prepare("INSERT INTO external_sources (name, url, sort_order) VALUES (?, ?, ?)").bind(body.name, body.url, body.sortOrder || 0).run();
-  await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: `এক্সটার্নাল সোর্স যোগ করেছেন: ${body.name}` });
-  return ok({ id: res.meta.last_row_id });
-}
-
-export async function handleExtSourceUpdate(request, env, id) {
-  const { user: admin, resp } = await requirePerm(request, env, "manage_external_sources");
-  if (resp) return resp;
-  const body = await readJson(request);
-  await env.DB.prepare("UPDATE external_sources SET name = ?, url = ?, sort_order = ? WHERE id = ?").bind(body.name, body.url, body.sortOrder || 0, id).run();
-  await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: `এক্সটার্নাল সোর্স আপডেট করেছেন (id ${id})` });
-  return ok({ updated: true });
-}
-
-export async function handleExtSourceDelete(request, env, id) {
-  const { user: admin, resp } = await requirePerm(request, env, "manage_external_sources");
-  if (resp) return resp;
-  await env.DB.prepare("DELETE FROM external_sources WHERE id = ?").bind(id).run();
-  await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: `এক্সটার্নাল সোর্স ডিলিট করেছেন (id ${id})` });
-  return ok({ deleted: true });
-}
-
 // --------------------------------------------------------- SITE SETTINGS
 export async function handleSiteSettingsGet(request, env) {
   const { resp } = await requirePerm(request, env, "manage_site_settings");

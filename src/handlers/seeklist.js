@@ -1,3 +1,4 @@
+import { seekSources } from "../lib/resources.js";
 // Seek LIST view (তালিকা ভিউ): shows up to maxPages x 10 eligible donors of a
 // blood group at once (cards on mobile, a table on desktop) so a patient can
 // scan area/last-donation/note and pick a donor, instead of being shown one
@@ -168,8 +169,7 @@ async function pendingCallsFor(db, requesterId, settings) {
 }
 
 async function externalSources(db) {
-  const { results } = await db.prepare("SELECT name, url FROM external_sources ORDER BY sort_order ASC").all();
-  return results;
+  return seekSources(db);
 }
 
 // ------------------------------------------------------------------ LIST

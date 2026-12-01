@@ -155,10 +155,36 @@ CREATE TABLE IF NOT EXISTS locations (
 -- ============================================================
 -- EXTERNAL SOURCES (shown when donor list is exhausted)
 -- ============================================================
+-- This table also holds the user-facing "resources" (রিসোর্সেস) list.
+-- show_in_seek = 1 keeps a row in the seek page / Telegram "no donor" links.
+-- status: approved | pending | rejected. For an approved row that was edited
+-- by its owner, pending_edit holds the proposed changes (JSON) until approval.
 CREATE TABLE IF NOT EXISTS external_sources (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT NOT NULL,
+  url           TEXT NOT NULL,
+  sort_order    INTEGER NOT NULL DEFAULT 0,
+  description   TEXT,
+  logo_url      TEXT,
+  category_id   INTEGER,
+  division      TEXT NOT NULL DEFAULT 'সমগ্র বাংলাদেশ',
+  area          TEXT,
+  show_in_seek  INTEGER NOT NULL DEFAULT 0,
+  status        TEXT NOT NULL DEFAULT 'approved',
+  submitted_by  INTEGER,
+  approved_at   TEXT,
+  ever_approved INTEGER NOT NULL DEFAULT 1,
+  pending_edit  TEXT,
+  reject_reason TEXT,
+  created_at    TEXT,
+  updated_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_external_sources_status ON external_sources(status);
+CREATE INDEX IF NOT EXISTS idx_external_sources_owner ON external_sources(submitted_by);
+
+CREATE TABLE IF NOT EXISTS resource_categories (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   name       TEXT NOT NULL,
-  url        TEXT NOT NULL,
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 
@@ -324,10 +350,17 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('list_max_pages', '3'),
   ('max_pending_calls', '1'),
   ('pending_block_hours', '24'),
-  ('multisite_branding_enabled', '0');
+  ('multisite_branding_enabled', '0'),
+  ('resources_default_sort', 'latest_bottom'),
+  ('resources_new_days', '15'),
+  ('resources_default_image', '');
 
-INSERT OR IGNORE INTO external_sources (name, url, sort_order) VALUES
-  ('BloodBag', 'https://www.bloodbag.app/new-blood-request', 1);
+INSERT OR IGNORE INTO resource_categories (id, name, sort_order) VALUES
+  (1, 'Android App', 1), (2, 'iOS App', 2), (3, 'App', 3), (4, 'Website', 4),
+  (5, 'Initiative', 5), (6, 'Club', 6), (7, 'Organization', 7), (8, 'অন্যান্য', 8);
+
+INSERT OR IGNORE INTO external_sources (name, url, sort_order, category_id, show_in_seek, created_at, updated_at) VALUES
+  ('BloodBag', 'https://www.bloodbag.app/new-blood-request', 1, 8, 1, datetime('now'), datetime('now'));
 
 INSERT OR IGNORE INTO locations (id, parent_id, name, sort_order) VALUES
   (1, NULL, 'চট্টগ্রাম শহর', 1);
