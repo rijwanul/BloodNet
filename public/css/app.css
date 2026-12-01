@@ -395,10 +395,11 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
     border-radius: 0; box-shadow: none; overflow-y: auto; overflow-x: hidden; background: var(--surface);
     transition: width 0.18s ease; z-index: 22;
   }
-  .sidebar-user { display: flex; align-items: center; gap: 12px; padding: 6px 8px 16px; margin-bottom: 8px; border-bottom: 1px solid var(--line); min-height: 62px; }
+  .bottom-nav .sidebar-user { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; padding: 12px 10px; margin-top: auto; border-top: 1px solid var(--line); border-radius: 10px; min-height: 64px; color: inherit; font-weight: 400; max-width: none; }
+  .bottom-nav .sidebar-user:hover { background: var(--surface-2); }
   .sidebar-user__pic { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--surface-2); }
-  .sidebar-user__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
-  .sidebar-user__text b { font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar-user__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; text-align: left; }
+  .sidebar-user__text b { font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
   .sidebar-user__text span { font-size: 0.78rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bottom-nav a {
     flex-direction: row; justify-content: flex-start; align-items: center; gap: 14px;
@@ -416,10 +417,10 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
 
   /* Collapse toggle pinned to the bottom of the sidebar. */
   .sidebar-collapse-btn {
-    display: flex; align-items: center; gap: 14px; width: 100%; margin-top: auto;
+    display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 4px;
     padding: 12px 14px; border-radius: 10px; border: none; background: transparent;
     color: var(--ink-soft); font-size: 0.92rem; font-weight: 600; font-family: var(--font-ui);
-    cursor: pointer; border-top: 1px solid var(--line); white-space: nowrap;
+    cursor: pointer; white-space: nowrap;
   }
   .sidebar-collapse-btn:hover { background: var(--surface-2); color: var(--ink); }
   .sidebar-collapse-btn svg, .sidebar-collapse-btn i { width: 18px; height: 18px; flex-shrink: 0; transition: transform 0.15s ease; }
@@ -432,9 +433,23 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
   .bottom-nav[data-collapsed="true"] a.active::before { left: -10px; }
   .bottom-nav[data-collapsed="true"] .sidebar-user { justify-content: center; padding-left: 0; padding-right: 0; }
   .bottom-nav[data-collapsed="true"] .sidebar-user__text { display: none; }
+  .bottom-nav[data-collapsed="true"] .nav-toggle, .bottom-nav[data-collapsed="true"] .sidebar-sub { display: none; }
   .bottom-nav[data-collapsed="true"] .sidebar-collapse-btn { justify-content: center; padding: 12px 0; }
   .bottom-nav[data-collapsed="true"] .sidebar-collapse-btn span { display: none; }
   .bottom-nav[data-collapsed="true"] .sidebar-collapse-btn svg { transform: rotate(180deg); }
+
+  /* "অন্যান্য" group: a row that opens the More page, a chevron that expands the
+     list of its pages right in the sidebar. */
+  .nav-group { display: flex; flex-direction: column; position: relative; flex: 0 0 auto; }
+  .nav-toggle { position: absolute; right: 6px; top: 6px; width: 34px; height: 36px; border: none; background: transparent; color: var(--ink-soft); border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .nav-toggle:hover { background: var(--surface-2); color: var(--ink); }
+  .nav-toggle svg, .nav-toggle i { width: 16px; height: 16px; transition: transform 0.15s ease; }
+  .nav-group.is-open .nav-toggle svg { transform: rotate(180deg); }
+  .sidebar-sub { display: none; flex-direction: column; gap: 2px; margin: 2px 0 4px 18px; padding-left: 10px; border-left: 2px solid var(--line); }
+  .nav-group.is-open .sidebar-sub { display: flex; }
+  .bottom-nav .sidebar-sub a { padding: 9px 12px; font-size: 0.88rem; gap: 12px; font-weight: 600; }
+  .bottom-nav .sidebar-sub a svg, .bottom-nav .sidebar-sub a i { width: 17px; height: 17px; }
+  .bottom-nav .sidebar-sub a.active::before { left: -12px; top: 6px; bottom: 6px; }
 
   /* Content makes room for the sidebar (guests have none). */
   #app { margin: 0; max-width: none; padding-left: 0; padding-top: 76px; padding-bottom: 40px; padding-right: 0; transition: padding-left 0.18s ease; }
@@ -443,7 +458,10 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
   #view { max-width: 760px; width: 100%; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
   #toast { bottom: 24px; }
 }
-@media (max-width: 899px) { .sidebar-user { display: none; } }
+@media (max-width: 899px) {
+  .bottom-nav .sidebar-user, .nav-toggle, .sidebar-sub { display: none; }
+  .nav-group { display: contents; }
+}
 
 /* ------------------------------------------------- back button on auth steps */
 .back-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }

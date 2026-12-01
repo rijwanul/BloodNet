@@ -115,6 +115,35 @@ function setSidebarCollapsed(collapsed) {
   document.cookie = `${SIDEBAR_COOKIE}=${collapsed}; path=/; max-age=${oneYear}; SameSite=Lax`;
 }
 
+// ---- sidebar "অন্যান্য" submenu (desktop) ----
+const MORE_OPEN_COOKIE = "bnetv2_sidebar_more_open";
+function getMoreOpen() {
+  const m = document.cookie.match(new RegExp("(?:^|; )" + MORE_OPEN_COOKIE + "=([^;]*)"));
+  return !!m && m[1] === "true";
+}
+function setMoreOpen(open) {
+  document.cookie = `${MORE_OPEN_COOKIE}=${open}; path=/; max-age=${365 * 24 * 60 * 60}; SameSite=Lax`;
+}
+// Same pages as the More page (MORE_ITEMS in views-account.js). SMS and Telegram
+// only show when they apply to this person, which is checked once per visit.
+function moreSidebarItems() {
+  const f = APP.moreFlags;
+  return MORE_ITEMS.filter((it) => (it.href !== "/sms-preferences" || (f && f.sms)) && (it.href !== "/telegram" || (f && f.telegram)));
+}
+function sidebarSubActive(href, activePath) {
+  if (href === "/resources") return activePath.startsWith("/resources");
+  if (href === "/developers") return activePath.startsWith("/developers");
+  return activePath === href;
+}
+function loadMoreFlags(onLoaded) {
+  if (APP.moreFlags || APP.moreFlagsLoading || !window.matchMedia("(min-width: 900px)").matches) return;
+  APP.moreFlagsLoading = true;
+  Promise.all([
+    API.get("/api/me/messages").then((r) => r.sms.length > 0).catch(() => true),
+    API.get("/api/me/telegram").then((r) => !!r.available).catch(() => false),
+  ]).then(([sms, telegram]) => { APP.moreFlags = { sms, telegram }; onLoaded(); });
+}
+
 function renderBottomNav(activePath) {
   let nav = document.getElementById("bottomNav");
   if (!APP.user) {
@@ -130,14 +159,6 @@ function renderBottomNav(activePath) {
   // The page content makes room for the sidebar (see the CSS on body[data-sidebar]).
   document.body.dataset.sidebar = getSidebarCollapsed() ? "collapsed" : "expanded";
   nav.innerHTML = "";
-  // Desktop only (hidden on phones): who is logged in, like other dashboards.
-  nav.appendChild(h("div", { class: "sidebar-user" }, [
-    avatarImg({ id: APP.user.id, profilePicUrl: APP.user.profilePicUrl }, { class: "sidebar-user__pic" }),
-    h("div", { class: "sidebar-user__text" }, [
-      h("b", {}, APP.user.name || APP.user.username || APP.user.mobile),
-      APP.user.username ? h("span", {}, "@" + APP.user.username) : null,
-    ]),
-  ]));
   const profileHref = APP.user.username ? "/" + APP.user.username : "/profile";
   const items = [];
   if (APP.user.isDonor) items.push(["/quick", "hand-heart", "আমার অবস্থা"]);
@@ -149,12 +170,43 @@ function renderBottomNav(activePath) {
   items.forEach(([path, iconName, label]) => {
     const isActive = path === profileHref
       ? (activePath === "/profile" || activePath === profileHref)
-      : path === "/more" ? ["/more", "/settings", "/notifications", "/sms-preferences", "/telegram", "/resources", "/resources/add", "/resources/edit", "/resources/mine", "/developers", "/developers/docs"].includes(activePath)
+      : path === "/more" ? activePath === "/more"
       : activePath === path;
     const a = h("a", { href: path, "data-link": "", title: label }, [icon(iconName), h("span", {}, label)]);
     if (isActive) a.classList.add("active");
-    nav.appendChild(a);
+    if (path !== "/more") { nav.appendChild(a); return; }
+
+    // "অন্যান্য": opens the More page, and on desktop expands to show its
+    // pages right in the sidebar so they are one click away from anywhere.
+    const subItems = moreSidebarItems();
+    const inGroup = subItems.some((it) => sidebarSubActive(it.href, activePath)) || activePath === "/more";
+    const open = inGroup || getMoreOpen();
+    const group = h("div", { class: "nav-group" + (open ? " is-open" : "") }, [a]);
+    a.addEventListener("click", () => setMoreOpen(true));
+    const chev = h("button", { type: "button", class: "nav-toggle", title: open ? "ছোট করুন" : "অন্যান্য-এর পেইজগুলো দেখুন", "aria-label": "অন্যান্য মেনু", "aria-expanded": String(open) }, icon("chevron-down", "small"));
+    chev.onclick = (e) => { e.preventDefault(); e.stopPropagation(); setMoreOpen(!open); renderBottomNav(activePath); };
+    group.appendChild(chev);
+    const sub = h("div", { class: "sidebar-sub" });
+    subItems.forEach((it) => {
+      const sa = h("a", { href: it.href, "data-link": "", title: it.title }, [icon(it.icon), h("span", {}, it.title)]);
+      if (sidebarSubActive(it.href, activePath)) sa.classList.add("active");
+      sub.appendChild(sa);
+    });
+    group.appendChild(sub);
+    nav.appendChild(group);
+    if (open) loadMoreFlags(() => renderBottomNav(activePath));
   });
+
+  // Desktop only (hidden on phones): the logged-in person, at the bottom
+  // above the collapse button. Clicking it opens their profile.
+  const userCard = h("a", { href: profileHref, "data-link": "", class: "sidebar-user", title: "প্রোফাইল দেখুন" }, [
+    avatarImg({ id: APP.user.id, profilePicUrl: APP.user.profilePicUrl }, { class: "sidebar-user__pic" }),
+    h("div", { class: "sidebar-user__text" }, [
+      h("b", {}, APP.user.name || APP.user.username || APP.user.mobile),
+      APP.user.username ? h("span", {}, "@" + APP.user.username) : null,
+    ]),
+  ]);
+  nav.appendChild(userCard);
 
   // Collapse/expand toggle - desktop-only control (hidden by the mobile
   // bottom-bar CSS, same as the rest of .bottom-nav's desktop styling).
@@ -196,6 +248,7 @@ async function doLogout() {
   _loggingOut = true;
   document.cookie = "bnetv2_snooze_pending=; path=/; max-age=0; SameSite=Lax";
   APP.user = null;
+  APP.moreFlags = null;
   renderTopbar();
   renderBottomNav("/");
   navigate("/");
