@@ -1159,7 +1159,7 @@ const MORE_ITEMS = [
   { href: "/telegram", icon: "send", title: "টেলিগ্রাম", sub: "টেলিগ্রামে আপডেট পেতে একাউন্ট কানেক্ট করুন" },
   { href: "/sms-preferences", icon: "message-square", title: "SMS প্রেফারেন্স", sub: "কোন কোন SMS পেতে চান তা চালু/বন্ধ করুন" },
   { href: "/settings", icon: "settings", title: "সেটিংস", sub: "পাসওয়ার্ড, ডোনার মোড ইত্যাদি" },
-  { href: "/developers", icon: "code", title: "ডেভেলপারস", sub: "API কী নিন ও ব্যবহার দেখুন" },
+  { href: "/developers", icon: "code", title: "ডেভেলপারস", sub: "API key নিন ও ব্যবহার দেখুন" },
   { href: "/about", icon: "info", title: "আমাদের সম্পর্কে", sub: "আমাদের উদ্যোগ ও পার্টনার ইনিশিয়েটিভস" },
 ];
 

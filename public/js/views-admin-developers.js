@@ -46,7 +46,7 @@ ViewsAdmin.developers = async function (view) {
     const l = data.limits, u = data.used;
     const body = h("div", { class: "stack" }, [
       h("div", { class: "small" }, `এই মাস: ${toBnDigits(u.month)} / ${devLimitText(l.month)} - মোট: ${toBnDigits(u.total)} / ${devLimitText(l.total)}`),
-      h("div", { class: "small muted" }, "ডেভেলপার > কী-এর নাম > ব্যবহার। মুছে ফেলা ও পুরনো কী-এর হিসাবও থাকে।"),
+      h("div", { class: "small muted" }, "ডেভেলপার > key-এর নাম > ব্যবহার। মুছে ফেলা ও পুরনো key-এর হিসাবও থাকে।"),
       renderUsageTree(data.report, data.endpoints),
     ]);
     const closeBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বন্ধ করুন"]);
@@ -62,7 +62,7 @@ ViewsAdmin.developers = async function (view) {
     const epFields = {};
     const body = h("div", { class: "stack" }, [
       h("p", { class: "small muted" }, "ফাঁকা রাখলে সাইটের ডিফল্ট প্রযোজ্য হবে। ০ মানে আনলিমিটেড।"),
-      h("div", { class: "field" }, [h("label", {}, "সর্বোচ্চ কী সংখ্যা"), maxF]),
+      h("div", { class: "field" }, [h("label", {}, "সর্বোচ্চ key সংখ্যা"), maxF]),
       h("div", { class: "field" }, [h("label", {}, "মাসিক লিমিট (সব এন্ডপয়েন্ট মিলিয়ে)"), monthF]),
       h("div", { class: "field" }, [h("label", {}, "মোট লিমিট (সব সময়, সব এন্ডপয়েন্ট মিলিয়ে)"), totalF]),
     ]);
@@ -127,7 +127,7 @@ ViewsAdmin.developers = async function (view) {
           h("b", {}, d.name),
           h("span", { class: "badge " + (d.status === "approved" ? "badge-on" : d.status === "pending" ? "badge-snoozed" : "badge-off") }, DEV_STATUS_LABELS[d.status] || d.status),
         ]),
-        h("div", { class: "small muted" }, [userLink, ` - কী: ${toBnDigits(d.keyCount)}টি - মোট হিট: ${toBnDigits(d.totalHits)}`]),
+        h("div", { class: "small muted" }, [userLink, ` - key: ${toBnDigits(d.keyCount)}টি - মোট হিট: ${toBnDigits(d.totalHits)}`]),
         h("details", {}, [h("summary", { class: "small" }, "আবেদনের তথ্য"), details]),
         h("div", { class: "btn-row", style: "flex-wrap:wrap" }, buttons),
       ]));
@@ -146,7 +146,7 @@ ViewsAdmin.developers = async function (view) {
       h("label", { class: "checkbox-row", for: "devEnabledCb" }, [enabledCb, h("span", { class: "lbl" }, "ডেভেলপার সুবিধা চালু (বন্ধ করলে সব API কল বন্ধ হবে)")]),
       h("label", { class: "checkbox-row", for: "devAutoCb" }, [autoCb, h("span", { class: "lbl" }, "স্বয়ংক্রিয় অনুমোদন (বন্ধ থাকলে অ্যাডমিন অনুমোদন করতে হবে)")]),
       h("p", { class: "small muted" }, "নিচের মানগুলো সব ডেভেলপারের ডিফল্ট। ০ মানে আনলিমিটেড। মাসিক লিমিট প্রতি মাসের ১ তারিখ রাতে (বাংলাদেশ সময়) নতুন হয়। কাউকে আলাদা লিমিট দিতে তার কার্ডের \"লিমিট\" বাটন ব্যবহার করুন।"),
-      h("div", { class: "field" }, [h("label", {}, "সর্বোচ্চ কী সংখ্যা"), maxF]),
+      h("div", { class: "field" }, [h("label", {}, "সর্বোচ্চ key সংখ্যা"), maxF]),
       h("div", { class: "field" }, [h("label", {}, "মাসিক লিমিট (সব এন্ডপয়েন্ট মিলিয়ে)"), monthF]),
       h("div", { class: "field" }, [h("label", {}, "মোট লিমিট (সব সময়, সব এন্ডপয়েন্ট মিলিয়ে)"), totalF]),
       h("div", { class: "field" }, [h("label", {}, "প্রতি এন্ডপয়েন্টের মাসিক লিমিট"), epMonthF]),

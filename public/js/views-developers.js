@@ -49,7 +49,7 @@ ViewsDevelopers.home = async function (view) {
   else if (dev.status === "pending") {
     box.appendChild(h("div", { class: "card stack" }, [
       h("b", {}, "আপনার আবেদন অনুমোদনের অপেক্ষায় আছে"),
-      h("p", { class: "muted small" }, "অ্যাডমিন অনুমোদন করলে আপনি নোটিফিকেশন পাবেন এবং এখানে আপনার API কী দেখা যাবে।"),
+      h("p", { class: "muted small" }, "অ্যাডমিন অনুমোদন করলে আপনি নোটিফিকেশন পাবেন এবং এখানে আপনার API key দেখা যাবে।"),
     ]));
   } else if (dev.status === "suspended") {
     box.appendChild(h("div", { class: "banner banner-error" }, "আপনার ডেভেলপার একাউন্ট সাময়িকভাবে বন্ধ আছে।"));
@@ -129,7 +129,7 @@ function monthTotalsLine(report) {
 // Used by the admin popup: developer > key name > per-endpoint numbers.
 function renderUsageTree(report, endpoints) {
   const wrap = h("div", { class: "stack" });
-  if (!report.keys.length) wrap.appendChild(h("p", { class: "muted small" }, "এখনো কোনো কী নেই।"));
+  if (!report.keys.length) wrap.appendChild(h("p", { class: "muted small" }, "এখনো কোনো key নেই।"));
   report.keys.forEach((k) => {
     wrap.appendChild(h("div", { class: "dev-usage-key" }, [
       h("div", { class: "res-title" }, [h("b", {}, k.name), h("span", { class: "badge " + (k.status === "active" ? "badge-on" : "badge-off") }, DEV_KEY_STATUS[k.status] || k.status)]),
@@ -157,11 +157,11 @@ function keySwitch(k) {
     cb.disabled = true;
     try {
       await API.put(`/api/developer/keys/${k.id}`, { status: want ? "active" : "disabled" });
-      toast(want ? "কী চালু হয়েছে" : "কী বন্ধ হয়েছে");
+      toast(want ? "key চালু হয়েছে" : "key বন্ধ হয়েছে");
       ViewsDevelopers.home(document.getElementById("view"));
     } catch (e) { cb.checked = !want; toast(e.message); } finally { cb.disabled = false; }
   };
-  const sw = h("label", { class: "switch dev-switch", title: "কী চালু/বন্ধ" });
+  const sw = h("label", { class: "switch dev-switch", title: "key চালু/বন্ধ" });
   sw.appendChild(cb);
   sw.appendChild(h("span", { class: "track" }));
   return sw;
@@ -176,7 +176,7 @@ function renderDevDashboard(view, box, data) {
     f.value = initial || "";
     const saveBtn = h("button", { class: "btn btn-primary" }, [icon("check", "small"), okLabel]);
     const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বাতিল"]);
-    openModal({ title, body: h("div", { class: "field" }, [h("label", {}, "কী-এর নাম"), f]), actions: [cancelBtn, saveBtn] });
+    openModal({ title, body: h("div", { class: "field" }, [h("label", {}, "key-এর নাম"), f]), actions: [cancelBtn, saveBtn] });
     cancelBtn.onclick = closeModal;
     enterSubmits([f], saveBtn);
     saveBtn.onclick = async () => {
@@ -189,11 +189,11 @@ function renderDevDashboard(view, box, data) {
   // ---- keys ----
   const keysCard = h("div", { class: "card stack" }, [
     h("div", { class: "card-head" }, [
-      h("h3", {}, `আমার API কী (${toBnDigits(data.keys.length)}/${devLimitText(data.maxKeys)})`),
-      iconBtn("plus", "নতুন কী তৈরি করুন", () => nameModal("নতুন কী", "", "তৈরি করুন", (name) => API.post("/api/developer/keys", { name })), "icon-btn--primary"),
+      h("h3", {}, `আমার API key (${toBnDigits(data.keys.length)}/${devLimitText(data.maxKeys)})`),
+      iconBtn("plus", "নতুন key তৈরি করুন", () => nameModal("নতুন key", "", "তৈরি করুন", (name) => API.post("/api/developer/keys", { name })), "icon-btn--primary"),
     ]),
   ]);
-  if (!data.keys.length) keysCard.appendChild(h("p", { class: "muted small" }, "কোনো কী নেই। উপরের + বাটন দিয়ে নতুন কী তৈরি করুন।"));
+  if (!data.keys.length) keysCard.appendChild(h("p", { class: "muted small" }, "কোনো key নেই। উপরের + বাটন দিয়ে নতুন key তৈরি করুন।"));
   const list = h("div", { class: "dev-key-list" });
   data.keys.forEach((k) => {
     const full = data.report.keys.find((x) => x.id === k.id) || k;
@@ -206,18 +206,18 @@ function renderDevDashboard(view, box, data) {
       ]),
       h("div", { class: "dev-key-row__actions" }, [
         keySwitch(k),
-        iconBtn("clipboard", "কী কপি করুন", act(async () => {
+        iconBtn("clipboard", "key কপি করুন", act(async () => {
           const r = await API.get(`/api/developer/keys/${k.id}/reveal`);
-          try { await copyText(r.key); toast("কপি হয়েছে"); } catch { infoModal("কী কপি করে নিন:", { title: k.name, copyValue: r.key }); }
+          try { await copyText(r.key); toast("কপি হয়েছে"); } catch { infoModal("key কপি করে নিন:", { title: k.name, copyValue: r.key }); }
         })),
-        iconBtn("refresh-cw", "রিজেনারেট (নতুন কী, পুরনোটি বন্ধ)", act(async () => {
-          if (!(await confirmModal("নতুন কী তৈরি হবে এবং পুরনোটি সাথে সাথে কাজ করা বন্ধ করবে। চালিয়ে যাবেন?", { confirmLabel: "রিজেনারেট" }))) return;
-          await API.post(`/api/developer/keys/${k.id}/regenerate`, {}); toast("নতুন কী তৈরি হয়েছে"); reload();
+        iconBtn("refresh-cw", "রিজেনারেট (নতুন key, পুরনোটি বন্ধ)", act(async () => {
+          if (!(await confirmModal("নতুন key তৈরি হবে এবং পুরনোটি সাথে সাথে কাজ করা বন্ধ করবে। চালিয়ে যাবেন?", { confirmLabel: "রিজেনারেট" }))) return;
+          await API.post(`/api/developer/keys/${k.id}/regenerate`, {}); toast("নতুন key তৈরি হয়েছে"); reload();
         })),
-        iconBtn("pencil", "নাম বদলান", () => nameModal("কী-এর নাম বদলান", k.name, "সংরক্ষণ", (name) => API.put(`/api/developer/keys/${k.id}`, { name }))),
-        iconBtn("bar-chart-3", "এই কী-এর ইউসেজ", () => simpleModal(`ইউসেজ - ${k.name}`, usageTable(full.endpoints || {}, data.endpoints))),
+        iconBtn("pencil", "নাম বদলান", () => nameModal("key-এর নাম বদলান", k.name, "সংরক্ষণ", (name) => API.put(`/api/developer/keys/${k.id}`, { name }))),
+        iconBtn("bar-chart-3", "এই key-এর ইউসেজ", () => simpleModal(`ইউসেজ - ${k.name}`, usageTable(full.endpoints || {}, data.endpoints))),
         iconBtn("trash-2", "ডিলিট করুন", act(async () => {
-          if (!(await confirmModal(`"${k.name}" কী ডিলিট করবেন?`))) return;
+          if (!(await confirmModal(`"${k.name}" key ডিলিট করবেন?`))) return;
           await API.del(`/api/developer/keys/${k.id}`); toast("ডিলিট হয়েছে"); reload();
         }), "icon-btn--danger"),
       ]),
@@ -245,7 +245,7 @@ function renderDevDashboard(view, box, data) {
       const s = sum[ep] || (sum[ep] = { today: 0, d7: 0, month: 0, total: 0 });
       s.today += e.today; s.d7 += e.d7; s.month += e.month; s.total += e.total;
     }));
-    const body = h("div", { class: "stack" }, [h("div", { class: "small muted" }, "আপনার সব কী মিলিয়ে (মুছে ফেলা ও পুরনো কী-সহ)"), usageTable(sum, data.endpoints), monthTotalsLine(data.report)]);
+    const body = h("div", { class: "stack" }, [h("div", { class: "small muted" }, "আপনার সব key মিলিয়ে (মুছে ফেলা ও পুরনো key-সহ)"), usageTable(sum, data.endpoints), monthTotalsLine(data.report)]);
     simpleModal("আমার API ইউসেজ - বিস্তারিত", body);
   };
   box.appendChild(h("div", { class: "card stack" }, [
