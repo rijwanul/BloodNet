@@ -7,6 +7,7 @@ import { hasPermission, isAnyAdmin } from "../lib/permissions.js";
 import { logActivity } from "../lib/activity.js";
 import { addNotification } from "../lib/notifications.js";
 import { uploadToImgbb } from "../lib/imgbb.js";
+import { bumpWindowCounter } from "../lib/kvstore.js";
 import {
   DIVISIONS, SORT_MODES, PAGE_SIZE, orderByFor, resourceSettings, isNewResource,
   cleanResourceFields, isHttpUrl,
@@ -497,4 +498,25 @@ export async function handleAdminResourceSettingsUpdate(request, env) {
   await setSettings(env.DB, out);
   await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: "রিসোর্স সেটিংস আপডেট করেছেন" });
   return ok({ settings: resourceSettings({ ...(await getSettings(env.DB)) }) });
+}
+
+// Uploads one image (base64, sent when a picture is pasted into a link box) to
+// ImgBB and returns its URL. Login required, limited per person.
+export async function handleImageUpload(request, env) {
+  const user = await getCurrentUser(request, env);
+  if (!user) return err("লগইন প্রয়োজন", 401);
+  const body = await readJson(request);
+  const b64 = String(body.imageBase64 || "");
+  if (!b64) return err("ছবি পাওয়া যায়নি");
+  if (b64.length > 2_500_000) return err("ছবিটি অনেক বড়");
+  const limit = await bumpWindowCounter(env.KV, `imgupload:${user.id}`, 20, 60);
+  if (!limit.allowed) return err("অনেকগুলো ছবি আপলোড হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429);
+  const settings = await getSettings(env.DB);
+  try {
+    const { url } = await uploadToImgbb(settings.imgbb_api_key, b64);
+    return ok({ url });
+  } catch (e) {
+    await logActivity(env.DB, { actorUser: user, category: "system", actionText: `পেস্ট করা ছবি আপলোড ব্যর্থ হয়েছে: ${String(e.message || e)}` });
+    return err("আপলোড ব্যর্থ হয়েছে।");
+  }
 }

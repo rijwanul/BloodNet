@@ -1181,6 +1181,12 @@ ViewsAccount.more = async function (view) {
     ]));
   });
   view.appendChild(list);
+  // Logout sits at the bottom of the menu so it is one tap away.
+  view.appendChild(h("button", { type: "button", class: "menu-item menu-item--logout", onclick: doLogout }, [
+    h("span", { class: "menu-item__icon" }, icon("log-out")),
+    h("span", { class: "menu-item__text" }, [h("b", {}, "লগআউট"), h("span", { class: "small muted" }, "এই ডিভাইস থেকে বের হয়ে যান")]),
+  ]));
+  refreshIcons();
 };
 
 // Header of every page that opens from the More menu: a way back and a title.
@@ -1488,9 +1494,5 @@ ViewsAccount.settings = async function (view) {
     };
     view.appendChild(delCard);
   }
-
-  const logoutCard = h("div", { class: "card" });
-  logoutCard.appendChild(h("button", { class: "btn btn-outline", onclick: doLogout }, [icon("log-out", "small"), " লগআউট"]));
-  view.appendChild(logoutCard);
 
 };

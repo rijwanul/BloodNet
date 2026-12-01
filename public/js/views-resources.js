@@ -32,7 +32,7 @@ function resImageField(initialUrl, keys) {
   const preview = h("img", { class: "res-logo res-logo--lg", alt: "", style: initialUrl ? "" : "display:none" });
   if (initialUrl) preview.src = initialUrl;
   const fileInput = h("input", { type: "file", accept: "image/*" });
-  const urlInput = h("input", { type: "text", placeholder: "অথবা ছবির লিংক দিন (https://...)" });
+  const urlInput = h("input", { type: "text", placeholder: "ছবির লিংক দিন অথবা ছবি পেস্ট করুন (Ctrl+V)" });
   urlInput.value = initialUrl || "";
   const removeBtn = h("button", { type: "button", class: "btn btn-sm btn-outline", style: initialUrl ? "" : "display:none" }, [icon("trash-2", "small"), "ছবি সরান"]);
   let base64 = null;
@@ -56,6 +56,32 @@ function resImageField(initialUrl, keys) {
     if (/^https?:\/\//i.test(v)) { preview.src = v; preview.style.display = ""; removeBtn.style.display = ""; }
     else { preview.style.display = "none"; removeBtn.style.display = v ? "" : "none"; }
   };
+  // Ctrl+V with a picture on the clipboard (e.g. a screenshot): upload it now
+  // and put the resulting link in this box. Plain text pastes work as usual.
+  urlInput.addEventListener("paste", async (e) => {
+    const item = [...((e.clipboardData && e.clipboardData.items) || [])].find((i) => i.kind === "file" && i.type.startsWith("image/"));
+    if (!item) return;
+    const file = item.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    const oldPlaceholder = urlInput.placeholder;
+    urlInput.value = "";
+    urlInput.placeholder = "ছবি আপলোড হচ্ছে...";
+    urlInput.disabled = true;
+    try {
+      const b64 = await downscaleImageToBase64(file, 600);
+      const r = await API.post("/api/upload-image", { imageBase64: b64 });
+      base64 = null; fileInput.value = ""; changed = true;
+      urlInput.value = r.url;
+      preview.src = r.url; preview.style.display = ""; removeBtn.style.display = "";
+      toast("ছবি আপলোড হয়েছে");
+    } catch (err) {
+      toast(err.message || "আপলোড ব্যর্থ হয়েছে");
+    } finally {
+      urlInput.disabled = false;
+      urlInput.placeholder = oldPlaceholder;
+    }
+  });
   removeBtn.onclick = () => {
     base64 = null; changed = true; fileInput.value = ""; urlInput.value = "";
     preview.removeAttribute("src"); preview.style.display = "none"; removeBtn.style.display = "none";
