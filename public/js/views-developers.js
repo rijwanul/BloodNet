@@ -72,7 +72,7 @@ function renderDevForm(view, box, data) {
 
   const submitBtn = h("button", { class: "btn btn-primary btn-inline" }, [icon("send", "small"), "আবেদন জমা দিন"]);
   box.appendChild(h("div", { class: "card stack" }, [
-    h("p", { class: "muted small" }, "ডেভেলপার হিসেবে রেজিস্ট্রেশন করলে আপনি BloodNet-এর API ব্যবহারের জন্য কী পাবেন।"),
+    h("p", { class: "muted small" }, "ডেভেলপার হিসেবে রেজিস্ট্রেশন করলে আপনি BloodNet-এর API ব্যবহারের জন্য key পাবেন।"),
     h("div", { class: "dev-form-grid" }, [
       h("div", { class: "field" }, [h("label", {}, "নাম"), nameF]),
       h("div", { class: "field" }, [h("label", { class: "field-lock" }, [icon("lock", "small"), "ইউজারনেম"]), userF]),
