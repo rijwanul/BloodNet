@@ -1,4 +1,4 @@
-import { ok, err, readJson, isValidBdMobile, isValidBloodGroup, isValidUsernameSlug, hashPassword, nowIso, getReservedSlugSet } from "../lib/util.js";
+import { ok, err, readJson, isValidBdMobile, isValidBloodGroup, isValidUsernameSlug, hashPassword, nowIso, getReservedSlugSet, DELETED_USER_LABEL } from "../lib/util.js";
 import { genAndClaimRandomSlug, claimUnregisteredDonorbdSlugs } from "../lib/donorbd.js";
 import { getSettings, setSettings, settingInt } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
@@ -836,21 +836,37 @@ export async function handleActivityLog(request, env) {
   const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
   const perPage = 50;
 
-  let query = "SELECT * FROM activity_log WHERE 1=1";
+  let query = "SELECT a.*, u.username_display AS actor_username, u.deleted AS actor_deleted FROM activity_log a LEFT JOIN users u ON u.id = a.actor_user_id WHERE 1=1";
   const binds = [];
-  if (who) { query += " AND actor_label LIKE ?"; binds.push(`%${who}%`); }
-  if (category) { query += " AND category = ?"; binds.push(category); }
+  if (who) { query += " AND a.actor_label LIKE ?"; binds.push(`%${who}%`); }
+  if (category) { query += " AND a.category = ?"; binds.push(category); }
   // created_at is stored "YYYY-MM-DD HH:MM:SS" UTC - plain string comparison
   // against a "YYYY-MM-DD" bound works correctly since that format sorts
   // lexicographically the same as chronologically. dateTo is treated as
   // inclusive of the whole day by comparing against the START of the NEXT
   // day, so a person filtering "up to Aug 19" gets all of Aug 19 included.
-  if (dateFrom) { query += " AND created_at >= ?"; binds.push(dateFrom); }
-  if (dateTo) { query += " AND created_at < date(?, '+1 day')"; binds.push(dateTo); }
-  query += " ORDER BY created_at DESC LIMIT ? OFFSET ?";
+  if (dateFrom) { query += " AND a.created_at >= ?"; binds.push(dateFrom); }
+  if (dateTo) { query += " AND a.created_at < date(?, '+1 day')"; binds.push(dateTo); }
+  query += " ORDER BY a.created_at DESC LIMIT ? OFFSET ?";
   binds.push(perPage, (page - 1) * perPage);
 
   const { results } = await env.DB.prepare(query).bind(...binds).all();
+
+  // Mobile numbers written inside a description become profile links when they
+  // belong to an existing account (one lookup for the whole page).
+  const mobiles = new Set();
+  for (const r of results) {
+    for (const m of `${r.action_text || ""} ${r.target_label || ""}`.match(/\b01[3-9]\d{8}\b/g) || []) mobiles.add(m);
+  }
+  const mentions = {};
+  if (mobiles.size) {
+    const list = [...mobiles].slice(0, 90);
+    const { results: found } = await env.DB
+      .prepare(`SELECT mobile, username_display FROM users WHERE deleted = 0 AND username_display IS NOT NULL AND mobile IN (${list.map(() => "?").join(",")})`)
+      .bind(...list)
+      .all();
+    for (const u of found) mentions[u.mobile] = u.username_display;
+  }
 
   let countQuery = "SELECT COUNT(*) as c FROM activity_log WHERE 1=1";
   const countBinds = [];
@@ -860,7 +876,13 @@ export async function handleActivityLog(request, env) {
   if (dateTo) { countQuery += " AND created_at < date(?, '+1 day')"; countBinds.push(dateTo); }
   const countRow = await env.DB.prepare(countQuery).bind(...countBinds).first();
 
-  return ok({ entries: results, page, perPage, total: countRow.c, totalPages: Math.max(1, Math.ceil(countRow.c / perPage)) });
+  const entries = results.map((r) => ({
+    ...r,
+    // A deleted account is shown as "Deleted User" with no profile link.
+    actor_label: r.actor_deleted ? DELETED_USER_LABEL : r.actor_label,
+    actor_username: r.actor_deleted ? null : (r.actor_username || null),
+  }));
+  return ok({ entries, mentions, page, perPage, total: countRow.c, totalPages: Math.max(1, Math.ceil(countRow.c / perPage)) });
 }
 
 // Manual purge: deletes ALL activity log rows outright, or only rows older

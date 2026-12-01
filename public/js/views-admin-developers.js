@@ -107,7 +107,7 @@ ViewsAdmin.developers = async function (view) {
   function renderList(box, data) {
     if (!data.developers.length) { box.appendChild(h("p", { class: "muted" }, tab === "pending" ? "অনুমোদনের অপেক্ষায় কিছু নেই।" : "এখনো কোনো ডেভেলপার নেই।")); return; }
     data.developers.forEach((d) => {
-      const userLink = h("a", { href: "/" + d.username, "data-link": "" }, "@" + d.username);
+      const userLink = d.username ? h("a", { href: "/" + d.username, "data-link": "" }, "@" + d.username) : h("span", {}, d.userDeleted ? d.accountName : "-");
       const details = h("div", { class: "stack small" }, [
         h("div", {}, ["মোবাইল: ", d.mobile]),
         h("div", {}, ["ফেইসবুক: ", h("a", { href: d.facebookUrl, target: "_blank", rel: "noopener noreferrer" }, d.facebookUrl)]),

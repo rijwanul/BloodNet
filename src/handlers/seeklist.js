@@ -20,7 +20,7 @@ import { seekSources } from "../lib/resources.js";
 //    drains - or is drained by - the one-by-one flow's `ratelimit:` counter.
 //  - Locked donors are simply left out of the list (never shown greyed out):
 //    that would reveal which donors are being called right now.
-import { ok, err, readJson, isValidBloodGroup, nowIso, maskMobile } from "../lib/util.js";
+import { ok, err, readJson, isValidBloodGroup, nowIso, maskMobile, DELETED_USER_LABEL } from "../lib/util.js";
 import { addCallAlert } from "../lib/notifications.js";
 import { getSettings, settingInt, settingBool } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
@@ -154,7 +154,7 @@ async function pendingCallsFor(db, requesterId, settings) {
   const hours = settingInt(settings, "pending_block_hours", 24);
   const { results } = await db
     .prepare(
-      `SELECT c.id, c.donor_id, c.blood_group, c.created_at, u.name, u.username_display, u.mobile
+      `SELECT c.id, c.donor_id, c.blood_group, c.created_at, u.name, u.username_display, u.mobile, u.deleted
        FROM calls c JOIN users u ON u.id = c.donor_id
        WHERE c.requester_id = ? AND c.status = 'pending' AND c.created_at >= datetime('now', ?)
        ORDER BY c.created_at DESC LIMIT 10`
@@ -162,6 +162,7 @@ async function pendingCallsFor(db, requesterId, settings) {
     .bind(requesterId, `-${hours} hours`)
     .all();
   return results.map((r) => {
+    if (r.deleted) return { id: r.id, donorId: r.donor_id, bloodGroup: r.blood_group, createdAt: r.created_at, label: DELETED_USER_LABEL };
     const masked = maskMobile(r.mobile, settings);
     const who = r.name || r.username_display;
     return { id: r.id, donorId: r.donor_id, bloodGroup: r.blood_group, createdAt: r.created_at, label: who ? `${who} (${masked})` : masked };

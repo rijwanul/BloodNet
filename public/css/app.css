@@ -673,3 +673,25 @@ body[data-footer] #app { flex: 1 0 auto; min-height: 0; padding-bottom: 0; }
 .menu-item--logout { width: 100%; margin-top: 18px; cursor: pointer; text-align: left; font: inherit; }
 .menu-item--logout .menu-item__icon { color: var(--danger); }
 @media (min-width: 900px) { .bottom-nav .sidebar-sub a.sidebar-logout { color: var(--danger); margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; } }
+
+/* ---------- activity log: toolbar + phone cards ---------- */
+.log-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.log-toolbar__who { flex: 1 1 200px; min-width: 0; }
+.log-toolbar select, .log-toolbar input[type=date] { flex: 0 1 170px; min-width: 0; width: auto; }
+.log-toolbar__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.log-cards { display: none; }
+.log-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.log-card + .log-card { margin-top: 8px; }
+.log-card__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.log-card__who { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.92rem; min-width: 0; overflow-wrap: anywhere; }
+.log-card__who svg { color: var(--ink-soft); flex-shrink: 0; }
+.log-card__text { font-size: 0.92rem; line-height: 1.5; overflow-wrap: anywhere; }
+@media (max-width: 899px) {
+  .log-table { display: none; }
+  .log-cards { display: block; }
+  .log-toolbar { display: grid; grid-template-columns: 1fr 1fr; }
+  .log-toolbar__who, .log-toolbar select, .log-toolbar__btns { grid-column: 1 / -1; flex: none; }
+  .log-toolbar select, .log-toolbar input[type=date] { width: 100%; }
+  .log-toolbar__btns .btn { flex: 1 1 0; justify-content: center; }
+  .log-pager-btn { padding: 11px 18px; }
+}

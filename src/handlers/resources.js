@@ -1,6 +1,6 @@
 // Resources (রিসোর্সেস): public list, user submissions (with admin approval)
 // and the admin management endpoints. Rows live in external_sources.
-import { ok, err, readJson, nowIso, maskMobile } from "../lib/util.js";
+import { ok, err, readJson, nowIso, maskMobile, DELETED_USER_LABEL } from "../lib/util.js";
 import { getSettings, setSettings } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { hasPermission, isAnyAdmin } from "../lib/permissions.js";
@@ -52,6 +52,7 @@ async function resolveLogo(env, user, body) {
 
 function contributorLabel(row, settings) {
   if (!row.submitted_by) return null;
+  if (row.user_deleted) return DELETED_USER_LABEL;
   const who = (row.username_display || "").trim() || maskMobile(row.mobile || "", settings);
   return who || null;
 }
@@ -100,10 +101,10 @@ export async function resourcesPayload(env, params) {
   }
 
   const rows = await env.DB.prepare(
-    `SELECT r.*, c.name AS category_name, u.username_display, u.mobile
+    `SELECT r.*, c.name AS category_name, u.username_display, u.mobile, u.deleted AS user_deleted
        FROM external_sources r
        LEFT JOIN resource_categories c ON c.id = r.category_id
-       LEFT JOIN users u ON u.id = r.submitted_by AND u.deleted = 0
+       LEFT JOIN users u ON u.id = r.submitted_by
       WHERE ${where.join(" AND ")}
       ORDER BY ${orderByFor(sort)}
       LIMIT ? OFFSET ?`
@@ -287,12 +288,14 @@ function adminShape(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     contributor: row.submitted_by
-      ? { id: row.submitted_by, name: row.user_name || "", username: row.username_display || "", mobile: row.mobile || "" }
+      ? (row.user_deleted
+        ? { id: row.submitted_by, name: DELETED_USER_LABEL, username: "", mobile: "", deleted: true }
+        : { id: row.submitted_by, name: row.user_name || "", username: row.username_display || "", mobile: row.mobile || "" })
       : null,
   };
 }
 
-const ADMIN_SELECT = `SELECT r.*, c.name AS category_name, u.name AS user_name, u.username_display, u.mobile
+const ADMIN_SELECT = `SELECT r.*, c.name AS category_name, u.name AS user_name, u.username_display, u.mobile, u.deleted AS user_deleted
   FROM external_sources r
   LEFT JOIN resource_categories c ON c.id = r.category_id
   LEFT JOIN users u ON u.id = r.submitted_by`;
