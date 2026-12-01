@@ -140,6 +140,9 @@ export function genOtp() {
 // "013******34"). Total length and the trailing 2 digits are fixed to
 // match Bangladeshi mobile number conventions; only the leading reveal
 // width changes.
+// What another person is called once their account has been deleted.
+export const DELETED_USER_LABEL = "Deleted User";
+
 export function maskMobile(mobile, settings) {
   if (!mobile || mobile.length < 11) return mobile;
   const visible = settings ? (parseInt(settings.mask_visible_digits, 10) || 4) : 4;

@@ -706,8 +706,8 @@ ViewsAdmin.telegramLog = async function (view) {
 ViewsAdmin.activityLog = async function (view) {
   const content = adminPage(view, "এক্টিভিটি লগ", "/admin/activity-log");
 
-  const toolbar = h("div", { class: "row", style: "flex-wrap:wrap;margin-bottom:12px;gap:8px" });
-  const whoField = h("input", { type: "text", placeholder: "কে (নাম/মোবাইল)", style: "flex:1;min-width:140px" });
+  const toolbar = h("div", { class: "log-toolbar" });
+  const whoField = h("input", { type: "text", placeholder: "কে (নাম/মোবাইল)", class: "log-toolbar__who" });
   const catSelect = h("select");
   [["", "সব ক্যাটাগরি"], ["account", "Account"], ["settings", "Settings"], ["call", "Call"], ["donation", "Donation"], ["admin", "Admin"], ["system", "System"]]
     .forEach(([v, l]) => catSelect.appendChild(h("option", { value: v }, l)));
@@ -716,7 +716,8 @@ ViewsAdmin.activityLog = async function (view) {
   const filterBtn = h("button", { class: "btn btn-sm btn-outline" }, [icon("filter", "small"), "ফিল্টার"]);
   const refreshBtn = h("button", { class: "btn btn-sm btn-primary" }, [icon("refresh-cw", "small")]);
   const purgeBtn = h("button", { class: "btn btn-sm btn-outline", style: "color:var(--primary)" }, [icon("eraser", "small"), "পার্জ"]);
-  [whoField, catSelect, dateFromField, dateToField, filterBtn, refreshBtn, purgeBtn].forEach((el) => toolbar.appendChild(el));
+  const logBtns = h("div", { class: "log-toolbar__btns" }, [filterBtn, refreshBtn, purgeBtn]);
+  [whoField, catSelect, dateFromField, dateToField, logBtns].forEach((el) => toolbar.appendChild(el));
   content.appendChild(toolbar);
   enterSubmits(whoField, filterBtn);
 
@@ -735,33 +736,63 @@ ViewsAdmin.activityLog = async function (view) {
     if (dateFromField.value) params.dateFrom = dateFromField.value;
     if (dateToField.value) params.dateTo = dateToField.value;
     const q = new URLSearchParams(params).toString();
-    const { entries, totalPages, total } = await API.get(`/api/admin/activity-log?${q}`);
+    const { entries, totalPages, total, mentions } = await API.get(`/api/admin/activity-log?${q}`);
     listArea.innerHTML = "";
     if (!entries.length) { listArea.appendChild(h("p", { class: "muted" }, "কোনো লগ পাওয়া যায়নি")); pagerArea.innerHTML = ""; return; }
 
-    // Proper table: aligned columns, a header row, and no leaked
-    // "[category]" prefix in the text - category is its own column instead.
-    const table = h("table", { class: "activity-log-table" });
+    // The person who acted: a link to their profile (not for the system or a
+    // deleted account, which is shown as plain "Deleted User").
+    const actorEl = (e) => (e.actor_username
+      ? h("a", { href: "/" + e.actor_username, "data-link": "" }, e.actor_label || e.actor_username)
+      : h("span", {}, e.actor_label || "সিস্টেম"));
+    // Mobile numbers inside a description link to that account's profile.
+    const describe = (text) => {
+      const out = [];
+      let last = 0;
+      String(text || "").replace(/\b01[3-9]\d{8}\b/g, (m, idx) => {
+        if (!(mentions && mentions[m])) return m;
+        if (idx > last) out.push(text.slice(last, idx));
+        out.push(h("a", { href: "/" + mentions[m], "data-link": "" }, m));
+        last = idx + m.length;
+        return m;
+      });
+      if (last < text.length) out.push(text.slice(last));
+      return out;
+    };
+
+    // Desktop: a table. Phones: one card per entry (see .log-table / .log-cards in the CSS).
+    const table = h("table", { class: "activity-log-table log-table" });
     table.appendChild(h("thead", {}, h("tr", {}, [
       h("th", {}, "সময়"), h("th", {}, "কে"), h("th", {}, "ক্যাটাগরি"), h("th", {}, "বিবরণ"),
     ])));
     const tbody = h("tbody");
+    const cards = h("div", { class: "log-cards" });
     entries.forEach((e) => {
       tbody.appendChild(h("tr", {}, [
         h("td", { class: "small muted" }, bnDateTime(e.created_at)),
-        h("td", {}, e.actor_label || "সিস্টেম"),
+        h("td", {}, actorEl(e)),
         h("td", {}, h("span", { class: "badge badge-bg" }, e.category)),
-        h("td", {}, e.action_text),
+        h("td", {}, describe(e.action_text)),
+      ]));
+      cards.appendChild(h("div", { class: "log-card" }, [
+        h("div", { class: "log-card__top" }, [
+          h("span", { class: "badge badge-bg" }, e.category),
+          h("span", { class: "small muted" }, bnDateTime(e.created_at)),
+        ]),
+        h("div", { class: "log-card__who" }, [icon("user", "small"), actorEl(e)]),
+        h("div", { class: "log-card__text" }, describe(e.action_text)),
       ]));
     });
     table.appendChild(tbody);
     listArea.appendChild(table);
+    listArea.appendChild(cards);
+    refreshIcons();
 
     pagerArea.innerHTML = "";
     if (totalPages > 1) {
-      const prevBtn = h("button", { class: "btn btn-sm btn-outline", disabled: page <= 1 }, [icon("chevron-left", "small"), "আগের"]);
+      const prevBtn = h("button", { class: "btn btn-sm btn-outline log-pager-btn", disabled: page <= 1 }, [icon("chevron-left", "small"), "আগের"]);
       const pageLabel = h("span", { class: "small muted" }, `${toBnDigits(page)} / ${toBnDigits(totalPages)} (মোট ${toBnDigits(total)})`);
-      const nextBtn = h("button", { class: "btn btn-sm btn-outline", disabled: page >= totalPages }, ["পরের", icon("chevron-right", "small")]);
+      const nextBtn = h("button", { class: "btn btn-sm btn-outline log-pager-btn", disabled: page >= totalPages }, ["পরের", icon("chevron-right", "small")]);
       prevBtn.onclick = () => load(page - 1);
       nextBtn.onclick = () => load(page + 1);
       pagerArea.appendChild(prevBtn); pagerArea.appendChild(pageLabel); pagerArea.appendChild(nextBtn);

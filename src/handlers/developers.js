@@ -1,6 +1,6 @@
 // Developers (ডেভেলপারস): registration, API keys and usage for users, plus the
 // admin management endpoints. See also src/lib/developers.js and apiv1.js.
-import { ok, err, readJson, nowIso, isValidBdMobile } from "../lib/util.js";
+import { ok, err, readJson, nowIso, isValidBdMobile, DELETED_USER_LABEL } from "../lib/util.js";
 import { getSettings, setSettings } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { hasPermission, isAnyAdmin } from "../lib/permissions.js";
@@ -250,7 +250,7 @@ export async function handleAdminDevelopersList(request, env) {
   const where = filter === "pending" ? "WHERE d.status = 'pending'" : "";
   const [rows, pending, settings] = await Promise.all([
     env.DB.prepare(
-      `SELECT d.*, u.username_display, u.name AS account_name, u.mobile AS account_mobile,
+      `SELECT d.*, u.username_display, u.name AS account_name, u.mobile AS account_mobile, u.deleted AS user_deleted,
               (SELECT COUNT(*) FROM api_keys k WHERE k.developer_id = d.id AND k.status IN ${OPEN_KEY_STATUSES}) AS key_count,
               (SELECT COALESCE(SUM(m.count), 0) FROM api_usage_month m WHERE m.developer_id = d.id) AS total_hits
          FROM developers d JOIN users u ON u.id = d.user_id ${where}
@@ -266,9 +266,10 @@ export async function handleAdminDevelopersList(request, env) {
       limitTotal: d.limit_total,
       maxKeys: d.max_keys,
       endpointLimits: parseJson(d.endpoint_limits, {}),
-      username: d.username_display || "",
-      accountName: d.account_name || "",
-      accountMobile: d.account_mobile,
+      username: d.user_deleted ? "" : (d.username_display || ""),
+      userDeleted: !!d.user_deleted,
+      accountName: d.user_deleted ? DELETED_USER_LABEL : (d.account_name || ""),
+      accountMobile: d.user_deleted ? "" : d.account_mobile,
       keyCount: d.key_count,
       totalHits: d.total_hits,
     })),

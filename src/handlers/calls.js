@@ -1,4 +1,4 @@
-import { ok, err, maskMobile } from "../lib/util.js";
+import { ok, err, maskMobile, DELETED_USER_LABEL } from "../lib/util.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { statusLabel } from "../lib/callLabels.js";
 import { getSettings } from "../lib/settings.js";
@@ -42,8 +42,8 @@ export async function handleCallHistory(request, env) {
   const { results } = await env.DB
     .prepare(
       `SELECT c.id, c.status, c.cannot_reason, c.created_at, c.requester_id, c.donor_id,
-              ru.mobile as requester_mobile, ru.username_display as requester_username, ru.username_slug as requester_slug,
-              du.mobile as donor_mobile, du.username_display as donor_username, du.username_slug as donor_slug
+              ru.mobile as requester_mobile, ru.username_display as requester_username, ru.username_slug as requester_slug, ru.deleted as requester_deleted,
+              du.mobile as donor_mobile, du.username_display as donor_username, du.username_slug as donor_slug, du.deleted as donor_deleted
        FROM calls c
        JOIN users ru ON ru.id = c.requester_id
        JOIN users du ON du.id = c.donor_id
@@ -62,17 +62,18 @@ export async function handleCallHistory(request, env) {
 // one combined one) - "requester (মাস্কড) কল করেছিলো donor (মাস্কড) কে।
 // ষ্ট্যাটাস: donor-username status-phrase".
 function shapeCallRow(r, settings) {
-  const requesterLabel = personLabelWithNumber(r.requester_username, r.requester_mobile, settings);
-  const donorLabel = personLabelWithNumber(r.donor_username, r.donor_mobile, settings);
-  const donorNameOnly = r.donor_username || maskMobile(r.donor_mobile, settings);
+  // A deleted account is just "Deleted User": no old username, number or link.
+  const requesterLabel = r.requester_deleted ? DELETED_USER_LABEL : personLabelWithNumber(r.requester_username, r.requester_mobile, settings);
+  const donorLabel = r.donor_deleted ? DELETED_USER_LABEL : personLabelWithNumber(r.donor_username, r.donor_mobile, settings);
+  const donorNameOnly = r.donor_deleted ? DELETED_USER_LABEL : (r.donor_username || maskMobile(r.donor_mobile, settings));
   return {
     id: r.id,
     requesterId: r.requester_id,
     donorId: r.donor_id,
     requesterLabel,
-    requesterSlug: r.requester_slug || null,
+    requesterSlug: r.requester_deleted ? null : (r.requester_slug || null),
     donorLabel,
-    donorSlug: r.donor_slug || null,
+    donorSlug: r.donor_deleted ? null : (r.donor_slug || null),
     status: r.status,
     // Full third-party sentence (used as-is on the profile tab, which
     // always shows OTHER people's view of a call): "requester (masked)
@@ -122,8 +123,8 @@ export async function receivedCallsSummaryFor(db, userId, settings) {
   const { results } = await db
     .prepare(
       `SELECT c.id, c.status, c.cannot_reason, c.created_at, c.requester_id, c.donor_id,
-              ru.mobile as requester_mobile, ru.username_display as requester_username, ru.username_slug as requester_slug,
-              du.mobile as donor_mobile, du.username_display as donor_username
+              ru.mobile as requester_mobile, ru.username_display as requester_username, ru.username_slug as requester_slug, ru.deleted as requester_deleted,
+              du.mobile as donor_mobile, du.username_display as donor_username, du.deleted as donor_deleted
        FROM calls c
        JOIN users ru ON ru.id = c.requester_id
        JOIN users du ON du.id = c.donor_id
