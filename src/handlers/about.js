@@ -4,7 +4,7 @@ import { getSettings, setSettings } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { hasPermission, isAnyAdmin } from "../lib/permissions.js";
 import { logActivity } from "../lib/activity.js";
-import { ABOUT_KEYS, ABOUT_DEFAULTS, BLOODBAG_URL, aboutTexts } from "../lib/footer.js";
+import { ABOUT_KEYS, ABOUT_DEFAULTS, BLOODBAG_LINKS, aboutTexts } from "../lib/footer.js";
 
 export async function handleAbout(request, env) {
   const settings = await getSettings(env.DB);
@@ -18,7 +18,7 @@ export async function handleAbout(request, env) {
     introEn: t.about_intro_en,
     bloodbagBn: t.about_bloodbag_bn,
     bloodbagEn: t.about_bloodbag_en,
-    bloodbagUrl: BLOODBAG_URL,
+    bloodbagLinks: BLOODBAG_LINKS,
     partners: rows.map((r) => ({
       title: r.site_title || settings.site_title || r.domain,
       logoUrl: r.logo_url || settings.logo_url || "",

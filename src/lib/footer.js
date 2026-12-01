@@ -69,18 +69,21 @@ export function footerFor(rows, multisiteEnabled, hostname) {
 // ---- About page: default text (editable by the admin) ----
 export const ABOUT_DEFAULTS = {
   about_intro_bn:
-    "এটি একটি কমিউনিটি-ভিত্তিক রক্তদাতা নেটওয়ার্ক। আমাদের উদ্দেশ্য সহজ: কারো রক্তের প্রয়োজন হলে যেন দ্রুত ইচ্ছুক রক্তদাতা খুঁজে পাওয়া যায়, আর যাঁরা রক্ত দিতে প্রস্তুত তাঁদের কাছে যেন সহজে পৌঁছানো যায়।\n\n" +
-    "রক্তদাতারা নিজের ইচ্ছায় যুক্ত হন, নিজের প্রস্তুতি ON/OFF করেন এবং নিজের কোন তথ্য দেখা যাবে তা নিজেই ঠিক করেন। রক্তের প্রয়োজনে থাকা মানুষ রক্তের গ্রুপ অনুযায়ী এভেইলেবল ডোনার খুঁজে কল করতে পারেন এবং কল শেষে কী হলো তা জানিয়ে পরের জনকে সাহায্য করেন।\n\n" +
+    "মহান রব্ব আল্লাহ (সুবহানাহু ওয়া তাআলা)-এর সন্তুষ্টি কামনায়, তাঁর সৃষ্টি মানুষের রক্তের প্রয়োজনে পাশে দাঁড়ানোই আমাদের লক্ষ্য। এটি একটি কমিউনিটি-ভিত্তিক রক্তদাতা নেটওয়ার্ক, যেখানে রক্তের প্রয়োজনে থাকা মানুষ রক্তের গ্রুপ বেছে দ্রুত উপযুক্ত রক্তদাতার কাছে পৌঁছাতে পারেন, আর রক্তদাতারা কখন প্রস্তুত থাকবেন তা নিজেই নিয়ন্ত্রণ করেন।\n\n" +
+    "Blood Network সর্বপ্রথম IIUC Blood Network হিসেবে আত্মপ্রকাশ করে এবং পরবর্তীতে ধীরে ধীরে অন্যান্য প্রতিষ্ঠানের সাথে সংযুক্তির চেষ্টা বজায় রাখে। আমরা চাই যেকোনো প্রতিষ্ঠান বা ব্যক্তি শুরু থেকে নয়, একটি কার্যকর ভিত্তির ওপর দাঁড়িয়ে নিজেদের রক্তদান উদ্যোগ শুরু করতে পারুক - আগের উদ্যোগগুলো যা শিখেছে তা কাজে লাগিয়ে, এবং যে সমস্যাগুলো এখনো রয়ে গেছে তার জন্য নতুন ধারণা যোগ করে।\n\n" +
     "নিচের প্রতিটি পার্টনার ইনিশিয়েটিভ একই প্ল্যাটফর্মে নিজের নামে কাজ করে, যাতে প্রতিটি কমিউনিটি নিজের মানুষদের সেবা দিতে পারে অথচ একটি নির্ভরযোগ্য সিস্টেম ব্যবহার করতে পারে।",
   about_intro_en:
-    "This is a community-driven blood donor network. Its purpose is simple: when someone needs blood, they should be able to find willing donors quickly, and people who are ready to donate should be easy to reach.\n\n" +
-    "Donors join voluntarily, switch their availability ON or OFF, and decide which of their information is visible. People who need blood can look up available donors by blood group, call them, and report back what happened so that the next person gets better information.\n\n" +
+    "Our goal is to seek the pleasure of our Rabb, Allah (SWT), by helping His creation, people in need of blood. This is a community-driven blood donor network where someone who needs blood can choose a blood group and quickly reach suitable donors, while donors stay in control of when they are available.\n\n" +
+    "Blood Network first appeared as IIUC Blood Network and has since been gradually working to connect with other institutions. We want any organization or individual to be able to start a blood-donation initiative from a working foundation instead of from scratch: building on what earlier initiatives have already learned, and bringing new ideas to the problems that remain.\n\n" +
     "Each partner initiative below runs on the same platform under its own name, so every community can serve its own people while sharing one reliable system.",
-  about_bloodbag_bn: "আমরা BloodBag থেকে অনুপ্রাণিত। এই উদ্যোগ সেই পাইলট প্রোগ্রামগুলোরই ধারাবাহিকতা।",
-  about_bloodbag_en: "We are inspired by BloodBag. This initiative is a continuation of those pilot programs.",
+  about_bloodbag_bn: "এই প্রজেক্টটি BloodBag থেকে অনুপ্রাণিত। এবং ব্লাডব্যাগ এর পাইলট প্রজেক্টের ধারাবাহিকতা হিসেবে বিবেচিত হতে পারে।",
+  about_bloodbag_en: "This project is inspired by BloodBag, and can be considered a continuation of BloodBag's pilot project.",
 };
 export const ABOUT_KEYS = Object.keys(ABOUT_DEFAULTS);
-export const BLOODBAG_URL = "https://www.bloodbag.app";
+export const BLOODBAG_LINKS = [
+  { label: "bloodbag.org", url: "https://bloodbag.org" },
+  { label: "bloodbag.app", url: "https://bloodbag.app" },
+];
 
 export function aboutTexts(settings) {
   const out = {};
