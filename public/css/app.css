@@ -45,8 +45,8 @@ body {
 h1, h2, h3, h4 { font-family: var(--font-bn); font-weight: 700; margin: 0 0 0.4em; color: var(--ink); }
 p { margin: 0 0 0.8em; }
 a { color: var(--primary); text-decoration: none; }
-a:hover { text-decoration: underline; }
-a[class]:hover, a[data-link][class]:hover { text-decoration: none; } /* buttons, cards and menu rows never underline */
+a:hover { text-decoration: none; color: var(--primary-dark); } /* no link underlines anywhere */
+a[class]:hover { color: inherit; } /* classed links (buttons, cards, menu rows) keep their own hover colors */
 button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
 :focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; } }
@@ -638,20 +638,27 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
 .icon-btn svg { width: 18px; height: 18px; margin-top: 0; }
 
 /* ---------- guest footer + about page ---------- */
-.site-footer { margin-top: 32px; padding: 28px 18px 36px; background: var(--surface-2); border-top: 1px solid var(--line); }
-.site-footer__inner { max-width: 1000px; margin: 0 auto; display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 28px; }
+/* The footer sits below #app (not inside it) so its background spans the full
+   width and runs to the very bottom of the page; with short content it is
+   pushed down to the bottom edge. */
+body[data-footer] { display: flex; flex-direction: column; }
+body[data-footer] #app { flex: 1 0 auto; min-height: 0; padding-bottom: 0; }
+.site-footer { width: 100%; margin-top: 32px; padding: 28px 18px 32px; background: var(--surface-2); border-top: 1px solid var(--line); }
+.site-footer__inner { max-width: 1000px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 22px 48px; }
+.site-footer__brand { flex: 1 1 260px; min-width: 0; }
 .site-footer__logo { display: flex; align-items: center; gap: 10px; font-family: var(--font-bn); font-size: 1.1rem; color: var(--primary); }
 .site-footer__logo img { height: 30px; width: 30px; border-radius: 7px; object-fit: cover; }
 .site-footer__brand p { margin: 8px 0 0; }
 .site-footer__social { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .site-footer__social a { width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink-soft); display: flex; align-items: center; justify-content: center; transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease; }
 .site-footer__social a:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-tint); }
-.site-footer__col { display: flex; flex-direction: column; gap: 4px; }
-.site-footer__col h4 { margin: 0 0 6px; font-size: 0.8rem; letter-spacing: 0.04em; color: var(--ink-soft); }
-.site-footer__col a { display: flex; align-items: center; gap: 8px; padding: 7px 0; color: var(--ink); font-size: 0.92rem; overflow-wrap: anywhere; }
-.site-footer__col a:hover { color: var(--primary); }
-.site-footer__col a svg { width: 16px; height: 16px; flex-shrink: 0; }
-@media (max-width: 720px) { .site-footer__inner { grid-template-columns: 1fr; gap: 22px; } }
+.site-footer__col { flex: 0 1 auto; min-width: 0; }
+.site-footer__col h4 { margin: 0 0 8px; font-size: 0.8rem; letter-spacing: 0.04em; color: var(--ink-soft); }
+.site-footer__links { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.site-footer__links a { display: inline-flex; align-items: center; gap: 8px; padding: 5px 0; color: var(--ink); font-size: 0.92rem; overflow-wrap: anywhere; }
+.site-footer__links a:hover { color: var(--primary); }
+.site-footer__links a svg { width: 16px; height: 16px; flex-shrink: 0; }
+@media (max-width: 720px) { .site-footer__inner { flex-direction: column; gap: 22px; } .site-footer__brand { flex-basis: auto; } }
 .lang-toggle { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; overflow: hidden; flex-shrink: 0; }
 .lang-toggle button { border: none; background: transparent; padding: 7px 16px; font-weight: 600; font-size: 0.85rem; cursor: pointer; color: var(--ink-soft); }
 .lang-toggle button.active { background: var(--primary); color: #fff; }

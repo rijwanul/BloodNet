@@ -36,6 +36,7 @@ function brandIconEl(key) {
 function removeSiteFooter() {
   const old = document.getElementById("siteFooter");
   if (old) old.remove();
+  delete document.body.dataset.footer;
 }
 
 // Shown only to visitors who are not logged in.
@@ -59,20 +60,26 @@ function renderSiteFooter() {
     )));
   }
 
+  // Link groups run side by side (wrapping when narrow) and the groups flow
+  // beside the brand block, so the footer stays tidy with or without social
+  // icons and emails.
   const cols = [brand, h("div", { class: "site-footer__col" }, [
     h("h4", {}, "অন্যান্য"),
-    h("a", { href: "/resources", "data-link": "" }, [icon("link", "small"), "রিসোর্সেস"]),
-    h("a", { href: "/developers/docs", "data-link": "" }, [icon("code", "small"), "এপিআই (English)"]),
-    h("a", { href: "/about", "data-link": "" }, [icon("info", "small"), "আমাদের সম্পর্কে"]),
+    h("div", { class: "site-footer__links" }, [
+      h("a", { href: "/resources", "data-link": "" }, [icon("link", "small"), "রিসোর্সেস"]),
+      h("a", { href: "/developers/docs", "data-link": "" }, [icon("code", "small"), "এপিআই"]),
+      h("a", { href: "/about", "data-link": "" }, [icon("info", "small"), "আমাদের সম্পর্কে"]),
+    ]),
   ])];
   if (f.emails && f.emails.length) {
     cols.push(h("div", { class: "site-footer__col" }, [
       h("h4", {}, "যোগাযোগ"),
-      ...f.emails.map((e) => h("a", { href: "mailto:" + e }, [icon("mail", "small"), e])),
+      h("div", { class: "site-footer__links" }, f.emails.map((e) => h("a", { href: "mailto:" + e }, [icon("mail", "small"), e]))),
     ]));
   }
   const footer = h("footer", { id: "siteFooter", class: "site-footer" }, h("div", { class: "site-footer__inner" }, cols));
   const app = document.getElementById("app");
-  if (app) app.appendChild(footer);
+  if (app) app.insertAdjacentElement("afterend", footer);
+  document.body.dataset.footer = "1";
   refreshIcons();
 }
