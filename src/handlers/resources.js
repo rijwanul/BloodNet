@@ -108,6 +108,24 @@ export async function resourcesPayload(env, params) {
       LIMIT ? OFFSET ?`
   ).bind(...binds, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE).all();
 
+  // What is worth offering in the filters: only categories and divisions that
+  // really have approved resources (counted over all of them, not just the
+  // current filter, so the choices do not vanish as you pick one).
+  const { results: combos } = await env.DB.prepare(
+    "SELECT category_id, division, COUNT(*) AS c FROM external_sources WHERE status = 'approved' GROUP BY category_id, division"
+  ).all();
+  const catCount = new Map();
+  const divCount = new Map();
+  for (const r of combos) {
+    catCount.set(r.category_id, (catCount.get(r.category_id) || 0) + r.c);
+    divCount.set(r.division, (divCount.get(r.division) || 0) + r.c);
+  }
+  const filterOptions = {
+    categories: categories.filter((c) => catCount.get(c.id) > 0),
+    // If every resource is nationwide there is nothing to narrow down by division.
+    divisions: [...divCount.keys()].some((d) => d !== DIVISIONS[0]) ? DIVISIONS.filter((d) => divCount.get(d) > 0) : [],
+  };
+
   return {
     resources: rows.results.slice(0, PAGE_SIZE).map((r) => publicShape(r, rs, settings)),
     page,
@@ -115,6 +133,7 @@ export async function resourcesPayload(env, params) {
     sort,
     categories,
     divisions: DIVISIONS,
+    filterOptions,
     settings: rs,
   };
 }
