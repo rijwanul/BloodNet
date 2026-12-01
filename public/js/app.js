@@ -106,9 +106,9 @@ function renderTopbar() {
 const SIDEBAR_COOKIE = "bnetv2_sidebar_collapsed";
 function getSidebarCollapsed() {
   const match = document.cookie.match(new RegExp("(?:^|; )" + SIDEBAR_COOKIE + "=([^;]*)"));
-  // Default to collapsed (per feedback: the narrow icon-only rail was
-  // preferred) - only an explicit "false" in the cookie expands it.
-  return match ? match[1] !== "false" : true;
+  // Desktop sidebar starts expanded (icons + labels); the person's own
+  // choice is remembered in the cookie.
+  return match ? match[1] === "true" : false;
 }
 function setSidebarCollapsed(collapsed) {
   const oneYear = 365 * 24 * 60 * 60;
@@ -119,6 +119,7 @@ function renderBottomNav(activePath) {
   let nav = document.getElementById("bottomNav");
   if (!APP.user) {
     if (nav) nav.remove();
+    delete document.body.dataset.sidebar;
     return;
   }
   if (!nav) {
@@ -126,7 +127,17 @@ function renderBottomNav(activePath) {
     document.body.appendChild(nav);
   }
   nav.dataset.collapsed = String(getSidebarCollapsed());
+  // The page content makes room for the sidebar (see the CSS on body[data-sidebar]).
+  document.body.dataset.sidebar = getSidebarCollapsed() ? "collapsed" : "expanded";
   nav.innerHTML = "";
+  // Desktop only (hidden on phones): who is logged in, like other dashboards.
+  nav.appendChild(h("div", { class: "sidebar-user" }, [
+    avatarImg({ id: APP.user.id, profilePicUrl: APP.user.profilePicUrl }, { class: "sidebar-user__pic" }),
+    h("div", { class: "sidebar-user__text" }, [
+      h("b", {}, APP.user.name || APP.user.username || APP.user.mobile),
+      APP.user.username ? h("span", {}, "@" + APP.user.username) : null,
+    ]),
+  ]));
   const profileHref = APP.user.username ? "/" + APP.user.username : "/profile";
   const items = [];
   if (APP.user.isDonor) items.push(["/quick", "hand-heart", "আমার অবস্থা"]);
