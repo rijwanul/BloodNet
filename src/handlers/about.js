@@ -10,8 +10,11 @@ export async function handleAbout(request, env) {
   const settings = await getSettings(env.DB);
   let rows = [];
   try {
-    rows = (await env.DB.prepare("SELECT * FROM multisite_brands WHERE show_in_about = 1 ORDER BY is_primary DESC, sort_order ASC, id ASC").all()).results;
+    rows = (await env.DB.prepare("SELECT * FROM multisite_brands WHERE show_in_about = 1 ORDER BY sort_order ASC, id ASC").all()).results;
   } catch { /* not migrated yet */ }
+  // The site being visited is not listed as its own partner.
+  const hostname = new URL(request.url).hostname.toLowerCase();
+  rows = rows.filter((r) => r.domain !== hostname);
   const t = aboutTexts(settings);
   return ok({
     introBn: t.about_intro_bn,
@@ -25,7 +28,6 @@ export async function handleAbout(request, env) {
       description: r.description || "",
       url: "https://" + r.domain,
       domain: r.domain,
-      isPrimary: !!r.is_primary,
     })),
   });
 }
