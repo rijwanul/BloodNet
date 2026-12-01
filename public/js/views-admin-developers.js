@@ -73,7 +73,7 @@ ViewsAdmin.developers = async function (view) {
       epFields[ep] = { m, t };
       body.appendChild(h("div", { class: "field" }, [h("label", {}, `${DEV_ENDPOINT_NAMES[ep]} - মাসিক / মোট`), h("div", { class: "dev-link-row" }, [m, t])]));
     });
-    const saveBtn = h("button", { class: "btn btn-primary" }, "সংরক্ষণ করুন");
+    const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
     const cancelBtn = h("button", { class: "btn btn-outline" }, "বন্ধ করুন");
     openModal({ title: `লিমিট - ${d.name}`, body, actions: [cancelBtn, saveBtn] });
     cancelBtn.onclick = closeModal;
@@ -116,12 +116,12 @@ ViewsAdmin.developers = async function (view) {
         d.rejectReason ? h("div", { style: "color:var(--danger)" }, "বাতিলের কারণ: " + d.rejectReason) : null,
       ]);
       const buttons = [];
-      if (d.status === "pending" || d.status === "rejected") buttons.push(h("button", { class: "btn btn-sm btn-primary", onclick: act(() => API.post(`/api/admin/developers/${d.id}/approve`, {})) }, "অনুমোদন"));
-      if (d.status === "pending") buttons.push(h("button", { class: "btn btn-sm btn-danger", onclick: () => rejectFlow(d) }, "বাতিল"));
-      if (d.status === "approved") buttons.push(h("button", { class: "btn btn-sm btn-outline", onclick: act(() => API.post(`/api/admin/developers/${d.id}/suspend`, {})) }, "সাসপেন্ড"));
-      if (d.status === "suspended") buttons.push(h("button", { class: "btn btn-sm btn-outline", onclick: act(() => API.post(`/api/admin/developers/${d.id}/unsuspend`, {})) }, "আবার চালু করুন"));
-      buttons.push(h("button", { class: "btn btn-sm btn-outline", onclick: () => openUsage(d) }, "API ইউসেজ"));
-      buttons.push(h("button", { class: "btn btn-sm btn-outline", onclick: () => openLimits(d, data) }, "লিমিট"));
+      if (d.status === "pending" || d.status === "rejected") buttons.push(h("button", { class: "btn btn-sm btn-primary", onclick: act(() => API.post(`/api/admin/developers/${d.id}/approve`, {})) }, [icon("check", "small"), "অনুমোদন"]));
+      if (d.status === "pending") buttons.push(h("button", { class: "btn btn-sm btn-danger", onclick: () => rejectFlow(d) }, [icon("x", "small"), "বাতিল"]));
+      if (d.status === "approved") buttons.push(h("button", { class: "btn btn-sm btn-outline", onclick: act(() => API.post(`/api/admin/developers/${d.id}/suspend`, {})) }, [icon("pause", "small"), "সাসপেন্ড"]));
+      if (d.status === "suspended") buttons.push(h("button", { class: "btn btn-sm btn-outline", onclick: act(() => API.post(`/api/admin/developers/${d.id}/unsuspend`, {})) }, [icon("play", "small"), "আবার চালু করুন"]));
+      buttons.push(h("button", { class: "btn btn-sm btn-outline", onclick: () => openUsage(d) }, [icon("bar-chart-3", "small"), "API ইউসেজ"]));
+      buttons.push(h("button", { class: "btn btn-sm btn-outline", onclick: () => openLimits(d, data) }, [icon("sliders-horizontal", "small"), "লিমিট"]));
       box.appendChild(h("div", { class: "card stack" }, [
         h("div", { class: "res-title" }, [
           h("b", {}, d.name),
@@ -141,7 +141,7 @@ ViewsAdmin.developers = async function (view) {
     const autoCb = h("input", { type: "checkbox", id: "devAutoCb" }); autoCb.checked = s.autoApprove;
     const maxF = limitInput(s.maxKeys), monthF = limitInput(s.limitMonth), totalF = limitInput(s.limitTotal);
     const epMonthF = limitInput(s.endpointMonth), epTotalF = limitInput(s.endpointTotal);
-    const saveBtn = h("button", { class: "btn btn-primary" }, "সংরক্ষণ করুন");
+    const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
     box.appendChild(h("div", { class: "card stack" }, [
       h("label", { class: "checkbox-row", for: "devEnabledCb" }, [enabledCb, h("span", { class: "lbl" }, "ডেভেলপার সুবিধা চালু (বন্ধ করলে সব API কল বন্ধ হবে)")]),
       h("label", { class: "checkbox-row", for: "devAutoCb" }, [autoCb, h("span", { class: "lbl" }, "স্বয়ংক্রিয় অনুমোদন (বন্ধ থাকলে অ্যাডমিন অনুমোদন করতে হবে)")]),

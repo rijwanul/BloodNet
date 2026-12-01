@@ -164,8 +164,8 @@ ViewsAdmin.resources = async function (view) {
         card.appendChild(h("div", { class: "small muted" }, [r.categoryName, r.division, r.area].filter(Boolean).join(" - ")));
       }
       card.appendChild(h("div", { class: "btn-row" }, [
-        h("button", { class: "btn btn-sm btn-primary", onclick: () => openEditor(r, data, { approve: true }) }, "দেখুন ও অনুমোদন"),
-        h("button", { class: "btn btn-sm btn-danger", onclick: () => rejectFlow(r) }, "বাতিল"),
+        h("button", { class: "btn btn-sm btn-primary", onclick: () => openEditor(r, data, { approve: true }) }, [icon("check", "small"), "দেখুন ও অনুমোদন"]),
+        h("button", { class: "btn btn-sm btn-danger", onclick: () => rejectFlow(r) }, [icon("x", "small"), "বাতিল"]),
       ]));
       box.appendChild(card);
     });
@@ -182,13 +182,13 @@ ViewsAdmin.resources = async function (view) {
   // ---- all tab ----
   function renderAll(box, data) {
     box.appendChild(h("div", { class: "btn-row", style: "margin-bottom:12px" }, [
-      h("button", { class: "btn btn-primary", onclick: () => openEditor(null, data) }, "নতুন রিসোর্স যোগ করুন"),
+      h("button", { class: "btn btn-primary", onclick: () => openEditor(null, data) }, [icon("plus", "small"), "নতুন রিসোর্স যোগ করুন"]),
     ]));
     box.appendChild(h("p", { class: "small muted" }, "ক্রম বদলাতে বাম পাশের হ্যান্ডেল ধরে টেনে নামান। \"অ্যাডমিনের সাজানো\" সর্টিং বেছে নিলে এই ক্রম ব্যবহার হবে।"));
     const list = h("div", { class: "res-admin-list" });
     data.resources.forEach((r) => {
       const statusText = r.status === "pending" ? "অপেক্ষমান" : r.status === "rejected" ? "বাতিল" : (r.pendingEdit ? "এডিট অপেক্ষমান" : "অনুমোদিত");
-      const delBtn = h("button", { class: "btn btn-sm btn-danger" }, "ডিলিট");
+      const delBtn = h("button", { class: "btn btn-sm btn-danger" }, [icon("trash-2", "small"), "ডিলিট"]);
       delBtn.onclick = async () => {
         if (!(await confirmModal(`"${r.name}" ডিলিট করবেন?`))) return;
         try { await API.del(`/api/admin/resources/${r.id}`); toast("ডিলিট হয়েছে"); show(); } catch (e) { toast(e.message); }
@@ -200,7 +200,7 @@ ViewsAdmin.resources = async function (view) {
           h("div", { class: "small muted" }, [r.categoryName, r.division, statusText, r.showInSeek ? "রক্ত দরকার পেজে দেখায়" : "", r.contributor ? "কন্ট্রিবিউটর: " + contributorText(r) : ""].filter(Boolean).join(" - ")),
         ]),
         h("div", { class: "btn-row res-admin-row__actions" }, [
-          h("button", { class: "btn btn-sm btn-outline", onclick: () => openEditor(r, data, { approve: r.status !== "approved" || !!r.pendingEdit }) }, "এডিট"),
+          h("button", { class: "btn btn-sm btn-outline", onclick: () => openEditor(r, data, { approve: r.status !== "approved" || !!r.pendingEdit }) }, [icon("pencil", "small"), "এডিট"]),
           delBtn,
         ]),
       ]);
