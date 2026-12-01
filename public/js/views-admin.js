@@ -4,6 +4,7 @@ const ADMIN_NAV_ITEMS = [
   ["/admin", "layout-dashboard", "এনালিটিক্স"],
   ["/admin/users", "users", "ইউজার লিষ্ট"],
   ["/admin/resources", "external-link", "রিসোর্সেস"],
+  ["/admin/developers", "code", "ডেভেলপারস"],
   ["/admin/activity-log", "history", "এক্টিভিটি লগ"],
   ["/admin/sms", "message-square", "এসএমএস সেটিংস"],
   ["/admin/bulk-sms", "send", "বাল্ক এসএমএস"],
@@ -23,8 +24,17 @@ function adminNav(active) {
   ADMIN_NAV_ITEMS.forEach(([path, iconName, label]) => {
     const a = h("a", { href: path, "data-link": "" }, [icon(iconName, "small"), h("span", {}, label)]);
     if (path === active) a.classList.add("active");
+    a.dataset.path = path;
     nav.appendChild(a);
   });
+  // Pending counts next to the items that need an admin's attention.
+  API.get("/api/admin/pending-counts").then((c) => {
+    const map = { "/admin/resources": c.resources, "/admin/developers": c.developers };
+    nav.querySelectorAll("a[data-path]").forEach((a) => {
+      const n = map[a.dataset.path];
+      if (n > 0) a.appendChild(h("span", { class: "badge badge-bg nav-badge" }, toBnDigits(n)));
+    });
+  }).catch(() => {});
   return nav;
 }
 

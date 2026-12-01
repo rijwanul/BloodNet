@@ -72,21 +72,21 @@ function publicShape(row, rs, settings) {
 }
 
 // ---------------------------------------------------------------- PUBLIC
-export async function handleResourcesList(request, env, ctx) {
-  const cache = typeof caches !== "undefined" ? caches.default : null;
-  const cacheKey = new Request(request.url, { method: "GET" });
-  if (cache) {
-    const hit = await cache.match(cacheKey);
-    if (hit) return hit;
-  }
-
-  const url = new URL(request.url);
+// Shared by the site page and the developer API (/api/v1/resources).
+export async function resourcesPayload(env, params) {
   const settings = await getSettings(env.DB);
   const rs = resourceSettings(settings);
-  const sort = SORT_MODES.includes(url.searchParams.get("sort")) ? url.searchParams.get("sort") : rs.defaultSort;
-  const category = parseInt(url.searchParams.get("category"), 10);
-  const division = url.searchParams.get("division") || "";
-  const page = Math.max(1, Math.min(500, parseInt(url.searchParams.get("page"), 10) || 1));
+  const sort = SORT_MODES.includes(params.get("sort")) ? params.get("sort") : rs.defaultSort;
+  const division = params.get("division") || "";
+  const page = Math.max(1, Math.min(500, parseInt(params.get("page"), 10) || 1));
+  const categories = await loadCategories(env.DB);
+
+  // category: an id, or the category name (e.g. "Website")
+  let category = NaN;
+  const rawCat = (params.get("category") || "").trim();
+  if (rawCat) {
+    category = /^\d+$/.test(rawCat) ? parseInt(rawCat, 10) : (categories.find((c) => c.name.toLowerCase() === rawCat.toLowerCase()) || { id: -1 }).id;
+  }
 
   const where = ["r.status = 'approved'"];
   const binds = [];
@@ -98,29 +98,36 @@ export async function handleResourcesList(request, env, ctx) {
     binds.push(division);
   }
 
-  const [rows, categories] = await Promise.all([
-    env.DB.prepare(
-      `SELECT r.*, c.name AS category_name, u.username_display, u.mobile
-         FROM external_sources r
-         LEFT JOIN resource_categories c ON c.id = r.category_id
-         LEFT JOIN users u ON u.id = r.submitted_by AND u.deleted = 0
-        WHERE ${where.join(" AND ")}
-        ORDER BY ${orderByFor(sort)}
-        LIMIT ? OFFSET ?`
-    ).bind(...binds, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE).all(),
-    loadCategories(env.DB),
-  ]);
+  const rows = await env.DB.prepare(
+    `SELECT r.*, c.name AS category_name, u.username_display, u.mobile
+       FROM external_sources r
+       LEFT JOIN resource_categories c ON c.id = r.category_id
+       LEFT JOIN users u ON u.id = r.submitted_by AND u.deleted = 0
+      WHERE ${where.join(" AND ")}
+      ORDER BY ${orderByFor(sort)}
+      LIMIT ? OFFSET ?`
+  ).bind(...binds, PAGE_SIZE + 1, (page - 1) * PAGE_SIZE).all();
 
-  const hasMore = rows.results.length > PAGE_SIZE;
-  const resp = ok({
+  return {
     resources: rows.results.slice(0, PAGE_SIZE).map((r) => publicShape(r, rs, settings)),
     page,
-    hasMore,
+    hasMore: rows.results.length > PAGE_SIZE,
     sort,
     categories,
     divisions: DIVISIONS,
     settings: rs,
-  }, { headers: { "Cache-Control": "public, s-maxage=60" } });
+  };
+}
+
+export async function handleResourcesList(request, env, ctx) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheKey = new Request(request.url, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+  const payload = await resourcesPayload(env, new URL(request.url).searchParams);
+  const resp = ok(payload, { headers: { "Cache-Control": "public, s-maxage=60" } });
   if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }

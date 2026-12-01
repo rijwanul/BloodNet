@@ -11,6 +11,8 @@ import * as calls from "./handlers/calls.js";
 import * as admin from "./handlers/admin.js";
 import * as telegram from "./handlers/telegram.js";
 import * as resources from "./handlers/resources.js";
+import * as developers from "./handlers/developers.js";
+import { handleApiV1 } from "./handlers/apiv1.js";
 import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
 import { runActivityLogAutoPurge, runSmsDailyReset, runEligibilitySweeps } from "./lib/scheduled.js";
@@ -310,6 +312,18 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/profile/delete" && method === "POST") return profile.handleProfileDelete(request, env);
   if (seg[1] === "u" && seg[2] && method === "GET") return profile.handlePublicProfile(request, env, decodeURIComponent(seg[2]), ctx);
 
+  // ---- DEVELOPER API (key-authenticated, rate limited) ----
+  if (path === "/api/v1" || path.startsWith("/api/v1/")) return handleApiV1(request, env, ctx, path);
+
+  // ---- DEVELOPERS (ডেভেলপারস): own registration, keys and usage ----
+  if (path === "/api/developer/me" && method === "GET") return developers.handleDeveloperMe(request, env);
+  if (path === "/api/developer/register" && method === "POST") return developers.handleDeveloperRegister(request, env);
+  if (path === "/api/developer/keys" && method === "POST") return developers.handleKeyCreate(request, env);
+  if (seg[1] === "developer" && seg[2] === "keys" && seg[3] && seg[4] === "reveal" && method === "GET") return developers.handleKeyReveal(request, env, parseInt(seg[3], 10));
+  if (seg[1] === "developer" && seg[2] === "keys" && seg[3] && seg[4] === "regenerate" && method === "POST") return developers.handleKeyRegenerate(request, env, parseInt(seg[3], 10));
+  if (seg[1] === "developer" && seg[2] === "keys" && seg[3] && method === "PUT") return developers.handleKeyUpdate(request, env, parseInt(seg[3], 10));
+  if (seg[1] === "developer" && seg[2] === "keys" && seg[3] && method === "DELETE") return developers.handleKeyDelete(request, env, parseInt(seg[3], 10));
+
   // ---- RESOURCES (রিসোর্সেস) ----
   if (path === "/api/resources" && method === "GET") return resources.handleResourcesList(request, env, ctx);
   if (path === "/api/resources" && method === "POST") return resources.handleResourceCreate(request, env);
@@ -365,6 +379,15 @@ async function routeApi(request, env, path, ctx) {
   if (seg[2] === "locations" && seg[3] && method === "PUT") return admin.handleLocationUpdate(request, env, seg[3]);
   if (seg[2] === "locations" && seg[3] && method === "DELETE") return admin.handleLocationDelete(request, env, seg[3]);
 
+  if (path === "/api/admin/pending-counts" && method === "GET") return developers.handleAdminPendingCounts(request, env);
+  if (path === "/api/admin/developers" && method === "GET") return developers.handleAdminDevelopersList(request, env);
+  if (path === "/api/admin/developers/settings" && method === "PUT") return developers.handleAdminDeveloperSettings(request, env);
+  if (seg[2] === "developers" && seg[3] && seg[4] === "approve" && method === "POST") return developers.handleAdminDeveloperApprove(request, env, parseInt(seg[3], 10));
+  if (seg[2] === "developers" && seg[3] && seg[4] === "reject" && method === "POST") return developers.handleAdminDeveloperReject(request, env, parseInt(seg[3], 10));
+  if (seg[2] === "developers" && seg[3] && seg[4] === "suspend" && method === "POST") return developers.handleAdminDeveloperSuspend(request, env, parseInt(seg[3], 10), true);
+  if (seg[2] === "developers" && seg[3] && seg[4] === "unsuspend" && method === "POST") return developers.handleAdminDeveloperSuspend(request, env, parseInt(seg[3], 10), false);
+  if (seg[2] === "developers" && seg[3] && seg[4] === "limits" && method === "PUT") return developers.handleAdminDeveloperLimits(request, env, parseInt(seg[3], 10));
+  if (seg[2] === "developers" && seg[3] && seg[4] === "usage" && method === "GET") return developers.handleAdminDeveloperUsage(request, env, parseInt(seg[3], 10));
   if (path === "/api/admin/resources" && method === "GET") return resources.handleAdminResourcesList(request, env);
   if (path === "/api/admin/resources" && method === "POST") return resources.handleAdminResourceCreate(request, env);
   if (path === "/api/admin/resources/reorder" && method === "POST") return resources.handleAdminResourcesReorder(request, env);
