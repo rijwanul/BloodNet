@@ -145,13 +145,19 @@ ViewsResources.list = async function (view) {
     defaultImage = data.settings.defaultImage || "";
     if (!built) {
       built = true;
-      data.categories.forEach((c) => catSel.appendChild(h("option", { value: String(c.id) }, c.name)));
-      data.divisions.forEach((d) => divSel.appendChild(h("option", { value: d }, d)));
+      const fo = data.filterOptions || { categories: data.categories, divisions: data.divisions };
       Object.entries(RES_SORT_LABELS).forEach(([k2, label]) => sortSel.appendChild(h("option", { value: k2 }, label)));
       sortSel.value = data.sort;
       state.sort = data.sort;
-      filters.appendChild(h("div", { class: "field" }, [h("label", {}, "ক্যাটাগরি"), catSel]));
-      filters.appendChild(h("div", { class: "field" }, [h("label", {}, "বিভাগ"), divSel]));
+      // A filter with nothing to choose between is not shown at all.
+      if (fo.categories.length > 1) {
+        fo.categories.forEach((c) => catSel.appendChild(h("option", { value: String(c.id) }, c.name)));
+        filters.appendChild(h("div", { class: "field" }, [h("label", {}, "ক্যাটাগরি"), catSel]));
+      }
+      if (fo.divisions.length > 1) {
+        fo.divisions.forEach((d) => divSel.appendChild(h("option", { value: d }, d)));
+        filters.appendChild(h("div", { class: "field" }, [h("label", {}, "বিভাগ"), divSel]));
+      }
       filters.appendChild(h("div", { class: "field" }, [h("label", {}, "সাজান"), sortSel]));
     }
     if (!append) listBox.innerHTML = "";
