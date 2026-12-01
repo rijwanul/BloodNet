@@ -170,10 +170,10 @@ export async function handleKeyCreate(request, env) {
   const { dev, settings, resp } = await approvedDev(request, env);
   if (resp) return resp;
   const name = cleanKeyName((await readJson(request)).name);
-  if (!name) return err("কী-এর নাম দিন (সর্বোচ্চ ৪০ অক্ষর)");
+  if (!name) return err("key-এর নাম দিন (সর্বোচ্চ ৪০ অক্ষর)");
   const max = effectiveLimits(dev, settings).maxKeys;
   const count = await env.DB.prepare(`SELECT COUNT(*) c FROM api_keys WHERE developer_id = ? AND status IN ${OPEN_KEY_STATUSES}`).bind(dev.id).first();
-  if (max > 0 && count.c >= max) return err(`সর্বোচ্চ ${max}টি কী তৈরি করা যায়`);
+  if (max > 0 && count.c >= max) return err(`সর্বোচ্চ ${max}টি key তৈরি করা যায়`);
   const { id } = await createKey(env, dev.id, name);
   return ok({ id });
 }
@@ -182,13 +182,13 @@ export async function handleKeyUpdate(request, env, id) {
   const { dev, resp } = await approvedDev(request, env);
   if (resp) return resp;
   const key = await ownKey(env, dev, id);
-  if (!key) return err("কী পাওয়া যায়নি", 404);
+  if (!key) return err("key পাওয়া যায়নি", 404);
   const body = await readJson(request);
   let name = key.name;
   let status = key.status;
   if (body.name !== undefined) {
     name = cleanKeyName(body.name);
-    if (!name) return err("কী-এর নাম দিন (সর্বোচ্চ ৪০ অক্ষর)");
+    if (!name) return err("key-এর নাম দিন (সর্বোচ্চ ৪০ অক্ষর)");
   }
   if (body.status !== undefined) {
     if (!["active", "disabled"].includes(body.status)) return err("সঠিক স্ট্যাটাস দিন");
@@ -202,9 +202,9 @@ export async function handleKeyReveal(request, env, id) {
   const { dev, resp } = await approvedDev(request, env);
   if (resp) return resp;
   const key = await ownKey(env, dev, id);
-  if (!key || !key.key_enc) return err("কী পাওয়া যায়নি", 404);
+  if (!key || !key.key_enc) return err("key পাওয়া যায়নি", 404);
   const plain = await decryptApiKey(env, key.key_enc);
-  if (!plain) return err("কী পড়া যায়নি, রিজেনারেট করুন");
+  if (!plain) return err("key পড়া যায়নি, রিজেনারেট করুন");
   return ok({ key: plain });
 }
 
@@ -213,7 +213,7 @@ export async function handleKeyRegenerate(request, env, id) {
   const { dev, resp } = await approvedDev(request, env);
   if (resp) return resp;
   const key = await ownKey(env, dev, id);
-  if (!key) return err("কী পাওয়া যায়নি", 404);
+  if (!key) return err("key পাওয়া যায়নি", 404);
   const fresh = generateApiKey();
   const now = nowIso();
   await env.DB.batch([
@@ -229,7 +229,7 @@ export async function handleKeyDelete(request, env, id) {
   const { dev, resp } = await approvedDev(request, env);
   if (resp) return resp;
   const key = await ownKey(env, dev, id);
-  if (!key) return err("কী পাওয়া যায়নি", 404);
+  if (!key) return err("key পাওয়া যায়নি", 404);
   await env.DB.prepare("UPDATE api_keys SET status = 'deleted', key_hash = NULL, key_enc = NULL, ended_at = ? WHERE id = ?").bind(nowIso(), id).run();
   return ok({ deleted: true });
 }
@@ -312,7 +312,7 @@ export async function handleAdminDeveloperApprove(request, env, id) {
   const has = await env.DB.prepare("SELECT COUNT(*) c FROM api_keys WHERE developer_id = ?").bind(id).first();
   if (!has.c) await createKey(env, id, "Default");
   if (dev.status === "pending" || dev.status === "rejected") {
-    await addNotification(env.DB, dev.user_id, "developer_approved", "আপনার ডেভেলপার একাউন্ট অনুমোদিত হয়েছে। এখন More থেকে ডেভেলপারস পেজে গিয়ে API কী ব্যবহার করুন।");
+    await addNotification(env.DB, dev.user_id, "developer_approved", "আপনার ডেভেলপার একাউন্ট অনুমোদিত হয়েছে। এখন More থেকে ডেভেলপারস পেজে গিয়ে API key ব্যবহার করুন।");
   }
   await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: `ডেভেলপার চালু করেছেন: ${dev.name}` });
   return ok({ approved: true });

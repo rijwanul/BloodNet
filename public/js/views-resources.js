@@ -9,6 +9,10 @@ const RES_SORT_LABELS = {
   manual: "ম্যানুয়াল",
 };
 
+// What visitors can choose: the admin's default order, or by name. The other
+// orders (newest, oldest, manual) are only for the admin to pick as the default.
+const RES_USER_SORT = { default: "ডিফল্ট", az: "A-Z", za: "Z-A" };
+
 function resIsAdmin() {
   const u = APP.user;
   return !!(u && (u.isRootAdmin || (u.isAdmin && (u.permissions || []).includes("manage_external_sources"))));
@@ -138,7 +142,7 @@ ViewsResources.list = async function (view) {
     h("button", { class: "btn btn-primary", onclick: () => {
       if (!APP.user) { try { sessionStorage.setItem("bn_after_login", JSON.stringify({ path: "/resources/add", t: Date.now() })); } catch { /* ignore */ } navigate("/login"); }
       else navigate("/resources/add");
-    } }, [icon("plus", "small"), "আরো রিসোর্স যুক্ত করুন"]),
+    } }, [icon("plus", "small"), "নতুন রিসোর্স"]),
   ]);
   if (APP.user) actions.appendChild(h("a", { href: "/resources/mine", "data-link": "", class: "btn btn-outline" }, [icon("list", "small"), "আমার রিসোর্স"]));
   view.appendChild(actions);
@@ -172,9 +176,9 @@ ViewsResources.list = async function (view) {
     if (!built) {
       built = true;
       const fo = data.filterOptions || { categories: data.categories, divisions: data.divisions };
-      Object.entries(RES_SORT_LABELS).forEach(([k2, label]) => sortSel.appendChild(h("option", { value: k2 }, label)));
-      sortSel.value = data.sort;
-      state.sort = data.sort;
+      Object.entries(RES_USER_SORT).forEach(([k2, label]) => sortSel.appendChild(h("option", { value: k2 }, label)));
+      sortSel.value = "default";
+      state.sort = "";
       // Filters are always shown (even with a single choice) so people can see
       // the list can be narrowed down once more resources arrive.
       fo.categories.forEach((c) => catSel.appendChild(h("option", { value: String(c.id) }, c.name)));
@@ -196,7 +200,7 @@ ViewsResources.list = async function (view) {
 
   catSel.onchange = () => { state.category = catSel.value; state.page = 1; load(false); };
   divSel.onchange = () => { state.division = divSel.value; state.page = 1; load(false); };
-  sortSel.onchange = () => { state.sort = sortSel.value; state.page = 1; load(false); };
+  sortSel.onchange = () => { state.sort = sortSel.value === "default" ? "" : sortSel.value; state.page = 1; load(false); };
   await load(false);
 };
 
@@ -232,7 +236,7 @@ async function openResourceSettings(onSaved) {
 // ------------------------------------------------------------- ADD / EDIT
 ViewsResources.form = async function (view) {
   const editId = parseInt(new URLSearchParams(location.search).get("id"), 10);
-  resHeader(view, editId ? "রিসোর্স এডিট" : "আরো রিসোর্স যুক্ত করুন", "/resources", "রিসোর্সেস");
+  resHeader(view, editId ? "রিসোর্স এডিট" : "নতুন রিসোর্স", "/resources", "রিসোর্সেস");
 
   const mine = await API.get("/api/resources/mine");
   let existing = null;
@@ -287,7 +291,7 @@ ViewsResources.form = async function (view) {
 ViewsResources.mine = async function (view) {
   resHeader(view, "আমার রিসোর্স", "/resources", "রিসোর্সেস");
   view.appendChild(h("div", { class: "btn-row", style: "margin-bottom:12px" }, [
-    h("a", { href: "/resources/add", "data-link": "", class: "btn btn-primary" }, [icon("plus", "small"), "আরো রিসোর্স যুক্ত করুন"]),
+    h("a", { href: "/resources/add", "data-link": "", class: "btn btn-primary" }, [icon("plus", "small"), "নতুন রিসোর্স"]),
   ]));
   const box = h("div", { class: "res-list" });
   view.appendChild(box);
