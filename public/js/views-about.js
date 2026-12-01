@@ -32,7 +32,9 @@ ViewsAbout.page = async function (view) {
     body.appendChild(h("div", { class: "card stack about-text" }, [
       h("h3", {}, en ? "Inspiration" : "অনুপ্রেরণা"),
       ...aboutParagraphs(en ? data.bloodbagEn : data.bloodbagBn),
-      h("div", {}, h("a", { href: data.bloodbagUrl, target: "_blank", rel: "noopener noreferrer", class: "btn btn-outline btn-sm btn-inline" }, [icon("external-link", "small"), "BloodBag"])),
+      h("div", { class: "about-links" }, (data.bloodbagLinks || []).map((l) =>
+        h("a", { href: l.url, target: "_blank", rel: "noopener noreferrer", class: "btn btn-outline btn-sm btn-inline" }, [icon("external-link", "small"), l.label])
+      )),
     ]));
     if (data.partners.length) {
       const list = h("div", { class: "res-list" });
