@@ -5,6 +5,12 @@ ViewsPublic.landing = function (view) {
   const s = APP.settings || {};
   if (APP.user && APP.user.isDonor) return navigate("/quick");
   view.innerHTML = "";
+  if (APP.user) {
+    // Logged-in non-donors get the same notification stack as donors.
+    const stackBox = h("div");
+    view.appendChild(stackBox);
+    API.get("/api/notifications/home").then((n) => { renderNotificationStack(stackBox, n.notifications, n.moreNotifications); refreshIcons(); }).catch(() => {});
+  }
   view.appendChild(h("div", { class: "hero" }, [
     h("h1", {}, s.welcomeHeading || "রক্তের প্রয়োজনে আমরা পাশে"),
     h("p", { class: "subhead" }, s.welcomeSubheading || "রক্তের প্রয়োজনে খুঁজে নিন ডোনারদের"),
@@ -150,13 +156,27 @@ async function renderOtpStep(container, mobile, purpose, onDone, onBack) {
 }
 
 // ----------------------------------------------------------------- LOGIN
+// Where to go after login: a page the visitor was sent here from (e.g. the
+// resources "add" button, remembered for 30 minutes) or their usual home.
+function postLoginPath() {
+  try {
+    const raw = sessionStorage.getItem("bn_after_login");
+    if (raw) {
+      sessionStorage.removeItem("bn_after_login");
+      const o = JSON.parse(raw);
+      if (o && typeof o.path === "string" && o.path.startsWith("/") && Date.now() - o.t < 30 * 60 * 1000) return o.path;
+    }
+  } catch { /* ignore */ }
+  return APP.user.isDonor ? "/quick" : "/profile";
+}
+
 ViewsPublic.login = function (view) {
-  if (APP.user) return navigate(APP.user.isDonor ? "/quick" : "/profile");
+  if (APP.user) return navigate(postLoginPath());
   view.innerHTML = "";
   view.appendChild(h("h2", {}, "লগইন"));
   const box = h("div");
   view.appendChild(box);
-  renderAccountGate(box, { onDone: () => navigate(APP.user.isDonor ? "/quick" : "/profile") });
+  renderAccountGate(box, { onDone: () => navigate(postLoginPath()) });
   view.appendChild(h("p", { class: "muted small center", style: "margin-top:18px" }, [
     "একাউন্ট নেই? ", h("a", { href: "/seek", "data-link": "" }, "রক্ত দরকার"), " অথবা ",
     h("a", { href: "/join", "data-link": "" }, "রক্ত দিতে প্রস্তুত"), " থেকে শুরু করুন।",

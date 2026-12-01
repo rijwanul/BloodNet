@@ -1,5 +1,41 @@
 const ViewsAccount = {};
 
+
+// Home page notification stack: at most 3 undismissed notifications of any
+// kind, newest first. When more are waiting, "আরো N টি নটিফিকেশন" dismisses
+// the whole stack and opens the notifications page.
+function renderNotificationStack(view, notifications, moreCount) {
+  (notifications || []).forEach((n) => {
+    const banner = h("div", { class: "banner banner--dismissible banner--chip" }, [h("span", {}, n.text)]);
+    const actions = h("span", { class: "banner__actions" });
+    if (n.kind === "date_reminder") {
+      // "আপডেট": scroll to the "রক্তদান করেছেন?" form on this page.
+      actions.appendChild(h("button", { type: "button", class: "btn btn-sm btn-outline banner__action", onclick: () => {
+        const target = document.getElementById("donation-section");
+        if (!target) return;
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.add("flash-highlight");
+        setTimeout(() => target.classList.remove("flash-highlight"), 2000);
+      } }, "আপডেট"));
+    }
+    if (n.kind === "resource_rejected") {
+      actions.appendChild(h("a", { href: "/resources/mine", "data-link": "", class: "btn btn-sm btn-outline banner__action" }, "দেখুন"));
+    }
+    actions.appendChild(h("button", { type: "button", class: "banner__dismiss", "aria-label": "বন্ধ করুন", onclick: () => {
+      banner.remove();
+      API.post(`/api/notifications/dismiss/${n.id}`, {}).catch(() => {});
+    } }, icon("x", "small")));
+    banner.appendChild(actions);
+    view.appendChild(banner);
+  });
+  if (moreCount > 0) {
+    view.appendChild(h("button", { type: "button", class: "btn btn-sm btn-outline", style: "margin-bottom:14px", onclick: async () => {
+      try { await API.post("/api/notifications/dismiss-all", {}); } catch { /* still open the page */ }
+      navigate("/notifications");
+    } }, `আরো ${toBnDigits(moreCount)}টি নটিফিকেশন`));
+  }
+}
+
 // ------------------------------------------------------------------ QUICK
 ViewsAccount.quick = async function (view) {
   const status = await API.get("/api/donor/status");
@@ -36,28 +72,9 @@ ViewsAccount.quick = async function (view) {
     view.appendChild(banner);
   }
 
-  // In-app notifications that have not been dismissed (e.g. "someone is about
-  // to call you", "your pause ended"). The full history lives on /more.
-  (status.notifications || []).forEach((n) => {
-    const banner = h("div", { class: "banner banner--dismissible banner--chip" }, [h("span", {}, n.text)]);
-    const actions = h("span", { class: "banner__actions" });
-    if (n.kind === "date_reminder") {
-      // "আপডেট": scroll to the "রক্তদান করেছেন?" form on this page.
-      actions.appendChild(h("button", { type: "button", class: "btn btn-sm btn-outline banner__action", onclick: () => {
-        const target = document.getElementById("donation-section");
-        if (!target) return;
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
-        target.classList.add("flash-highlight");
-        setTimeout(() => target.classList.remove("flash-highlight"), 2000);
-      } }, "আপডেট"));
-    }
-    actions.appendChild(h("button", { type: "button", class: "banner__dismiss", "aria-label": "বন্ধ করুন", onclick: () => {
-      banner.remove();
-      API.post(`/api/notifications/dismiss/${n.id}`, {}).catch(() => {});
-    } }, icon("x", "small")));
-    banner.appendChild(actions);
-    view.appendChild(banner);
-  });
+  // In-app notifications that have not been dismissed (at most 3, newest
+  // first). The full history lives on /more.
+  renderNotificationStack(view, status.notifications, status.moreNotifications);
 
   for (const key of order) {
     await sections[key](view, status);
@@ -1138,6 +1155,7 @@ ViewsAccount.calls = async function (view) {
 // a social app): notifications, SMS preferences, settings.
 const MORE_ITEMS = [
   { href: "/notifications", icon: "bell", title: "নোটিফিকেশন", sub: "কল ও অন্যান্য আপডেটের তালিকা" },
+  { href: "/resources", icon: "link", title: "রিসোর্সেস", sub: "কাজের অ্যাপ, ওয়েবসাইট ও সংগঠনের লিংক" },
   { href: "/sms-preferences", icon: "message-square", title: "SMS প্রেফারেন্স", sub: "কোন কোন SMS পেতে চান তা চালু/বন্ধ করুন" },
   { href: "/telegram", icon: "send", title: "টেলিগ্রাম", sub: "টেলিগ্রামে আপডেট পেতে একাউন্ট কানেক্ট করুন" },
   { href: "/settings", icon: "settings", title: "সেটিংস", sub: "পাসওয়ার্ড, ডোনার মোড ইত্যাদি" },

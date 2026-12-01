@@ -5,7 +5,7 @@ import { logActivity } from "../lib/activity.js";
 import { checkOtp } from "./auth.js";
 import { sendTelegramToUser } from "../lib/telegramMessages.js";
 import { applyEligibility, recordDonation } from "../lib/eligibility.js";
-import { dateChipVisible, DATE_CHIP_HIDE_DAYS, ensureDateReminder, holdBackDateReminder } from "../lib/notifications.js";
+import { dateChipVisible, DATE_CHIP_HIDE_DAYS, ensureDateReminder, holdBackDateReminder, homeNotifications } from "../lib/notifications.js";
 
 function requireDonor(user) {
   return user && user.is_donor && !user.deleted;
@@ -26,12 +26,10 @@ export async function handleDonorStatus(request, env) {
     dateChipVisible: dateChipVisible(user),
     // Undismissed in-app notifications for the home stack. Call outcomes are
     // left out: they already have their own banner (lastEligibilityChangeNote).
-    notifications: (
-      await env.DB
-        .prepare("SELECT id, kind, text, created_at FROM notifications WHERE user_id = ? AND dismissed_at IS NULL AND kind != 'call_outcome' ORDER BY id DESC LIMIT 10")
-        .bind(user.id)
-        .all()
-    ).results,
+    ...(await (async () => {
+      const home = await homeNotifications(env.DB, user.id);
+      return { notifications: home.notifications, moreNotifications: home.more };
+    })()),
   });
 }
 

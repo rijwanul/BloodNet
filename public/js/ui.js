@@ -147,7 +147,10 @@ async function downscaleImageToBase64(file, maxDim) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+  const ctx2d = canvas.getContext("2d");
+  ctx2d.fillStyle = "#ffffff"; // JPEG has no transparency: keep PNG logos from turning black
+  ctx2d.fillRect(0, 0, width, height);
+  ctx2d.drawImage(img, 0, 0, width, height);
   const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.85);
   return jpegDataUrl.split(",")[1] || "";
 }

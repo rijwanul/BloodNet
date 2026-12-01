@@ -93,3 +93,18 @@ export async function holdBackDateReminder(db, user) {
     .bind(user.last_donation_date || "", user.id)
     .run();
 }
+
+// ---------------------------------------------------------------------
+// Home page stack: at most HOME_STACK_MAX undismissed notifications (newest
+// first, any kind except call_outcome, which has its own banner). `more` is
+// how many further undismissed ones exist.
+// ---------------------------------------------------------------------
+export const HOME_STACK_MAX = 3;
+
+export async function homeNotifications(db, userId) {
+  const { results } = await db
+    .prepare("SELECT id, kind, text, created_at FROM notifications WHERE user_id = ? AND dismissed_at IS NULL AND kind != 'call_outcome' ORDER BY id DESC LIMIT ?")
+    .bind(userId, HOME_STACK_MAX + 1 + MAX_NOTIFICATIONS)
+    .all();
+  return { notifications: results.slice(0, HOME_STACK_MAX), more: Math.max(0, results.length - HOME_STACK_MAX) };
+}

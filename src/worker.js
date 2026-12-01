@@ -10,6 +10,7 @@ import * as profile from "./handlers/profile.js";
 import * as calls from "./handlers/calls.js";
 import * as admin from "./handlers/admin.js";
 import * as telegram from "./handlers/telegram.js";
+import * as resources from "./handlers/resources.js";
 import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
 import { runActivityLogAutoPurge, runSmsDailyReset, runEligibilitySweeps } from "./lib/scheduled.js";
@@ -281,6 +282,8 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/me/telegram/connect" && method === "POST") return me.handleTelegramConnect(request, env);
   if (path === "/api/me/telegram/disconnect" && method === "POST") return me.handleTelegramDisconnect(request, env);
   if (path === "/api/notifications" && method === "GET") return me.handleNotificationsList(request, env);
+  if (path === "/api/notifications/home" && method === "GET") return me.handleNotificationsHome(request, env);
+  if (path === "/api/notifications/dismiss-all" && method === "POST") return me.handleNotificationsDismissAll(request, env);
   if (path === "/api/notifications/clear" && method === "POST") return me.handleNotificationsClear(request, env);
   if (seg[1] === "notifications" && seg[2] === "dismiss" && seg[3] && method === "POST") return me.handleNotificationDismiss(request, env, parseInt(seg[3], 10));
   if (path === "/api/donor/dismiss-date-chip" && method === "POST") return donor.handleDismissDateChip(request, env);
@@ -306,6 +309,13 @@ async function routeApi(request, env, path, ctx) {
   if (seg[2] === "donations" && seg[3] && method === "DELETE") return profile.handleDonationDelete(request, env, seg[3]);
   if (path === "/api/profile/delete" && method === "POST") return profile.handleProfileDelete(request, env);
   if (seg[1] === "u" && seg[2] && method === "GET") return profile.handlePublicProfile(request, env, decodeURIComponent(seg[2]), ctx);
+
+  // ---- RESOURCES (রিসোর্সেস) ----
+  if (path === "/api/resources" && method === "GET") return resources.handleResourcesList(request, env, ctx);
+  if (path === "/api/resources" && method === "POST") return resources.handleResourceCreate(request, env);
+  if (path === "/api/resources/mine" && method === "GET") return resources.handleMyResources(request, env);
+  if (seg[1] === "resources" && seg[2] && method === "PUT") return resources.handleResourceUpdate(request, env, parseInt(seg[2], 10));
+  if (seg[1] === "resources" && seg[2] && method === "DELETE") return resources.handleResourceDelete(request, env, parseInt(seg[2], 10));
 
   // ---- CALLS ----
   if (path === "/api/calls/history" && method === "GET") return calls.handleCallHistory(request, env);
@@ -355,10 +365,17 @@ async function routeApi(request, env, path, ctx) {
   if (seg[2] === "locations" && seg[3] && method === "PUT") return admin.handleLocationUpdate(request, env, seg[3]);
   if (seg[2] === "locations" && seg[3] && method === "DELETE") return admin.handleLocationDelete(request, env, seg[3]);
 
-  if (path === "/api/admin/external-sources" && method === "GET") return admin.handleExtSourcesList(request, env);
-  if (path === "/api/admin/external-sources" && method === "POST") return admin.handleExtSourceCreate(request, env);
-  if (seg[2] === "external-sources" && seg[3] && method === "PUT") return admin.handleExtSourceUpdate(request, env, seg[3]);
-  if (seg[2] === "external-sources" && seg[3] && method === "DELETE") return admin.handleExtSourceDelete(request, env, seg[3]);
+  if (path === "/api/admin/resources" && method === "GET") return resources.handleAdminResourcesList(request, env);
+  if (path === "/api/admin/resources" && method === "POST") return resources.handleAdminResourceCreate(request, env);
+  if (path === "/api/admin/resources/reorder" && method === "POST") return resources.handleAdminResourcesReorder(request, env);
+  if (path === "/api/admin/resources/settings" && method === "PUT") return resources.handleAdminResourceSettingsUpdate(request, env);
+  if (seg[2] === "resources" && seg[3] && seg[4] === "reject" && method === "POST") return resources.handleAdminResourceReject(request, env, parseInt(seg[3], 10));
+  if (seg[2] === "resources" && seg[3] && method === "PUT") return resources.handleAdminResourceUpdate(request, env, parseInt(seg[3], 10));
+  if (seg[2] === "resources" && seg[3] && method === "DELETE") return resources.handleAdminResourceDelete(request, env, parseInt(seg[3], 10));
+  if (path === "/api/admin/resource-categories" && method === "POST") return resources.handleAdminCategoryCreate(request, env);
+  if (path === "/api/admin/resource-categories/reorder" && method === "POST") return resources.handleAdminCategoriesReorder(request, env);
+  if (seg[2] === "resource-categories" && seg[3] && method === "PUT") return resources.handleAdminCategoryUpdate(request, env, parseInt(seg[3], 10));
+  if (seg[2] === "resource-categories" && seg[3] && method === "DELETE") return resources.handleAdminCategoryDelete(request, env, parseInt(seg[3], 10));
 
   if (path === "/api/admin/activity-log" && method === "GET") return admin.handleActivityLog(request, env);
   if (path === "/api/admin/activity-log/purge" && method === "POST") return admin.handleActivityLogPurge(request, env);
@@ -382,7 +399,6 @@ async function routeApi(request, env, path, ctx) {
 
   // Public locations list is also used outside admin (signup forms etc.)
   if (path === "/api/locations" && method === "GET") return admin.handleLocationsList(request, env);
-  if (path === "/api/external-sources" && method === "GET") return admin.handleExtSourcesList(request, env);
 
   return err("Not found", 404);
 }
