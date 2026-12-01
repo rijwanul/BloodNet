@@ -6,7 +6,7 @@ const RES_SORT_LABELS = {
   latest_bottom: "পুরনো আগে",
   az: "নাম (ক-হ / A-Z)",
   za: "নাম (হ-ক / Z-A)",
-  manual: "অ্যাডমিনের সাজানো",
+  manual: "ম্যানুয়াল",
 };
 
 function resIsAdmin() {
@@ -149,16 +149,13 @@ ViewsResources.list = async function (view) {
       Object.entries(RES_SORT_LABELS).forEach(([k2, label]) => sortSel.appendChild(h("option", { value: k2 }, label)));
       sortSel.value = data.sort;
       state.sort = data.sort;
-      // A filter with nothing to choose between is not shown at all.
-      if (fo.categories.length > 1) {
-        fo.categories.forEach((c) => catSel.appendChild(h("option", { value: String(c.id) }, c.name)));
-        filters.appendChild(h("div", { class: "field" }, [h("label", {}, "ক্যাটাগরি"), catSel]));
-      }
-      if (fo.divisions.length > 1) {
-        fo.divisions.forEach((d) => divSel.appendChild(h("option", { value: d }, d)));
-        filters.appendChild(h("div", { class: "field" }, [h("label", {}, "বিভাগ"), divSel]));
-      }
-      filters.appendChild(h("div", { class: "field" }, [h("label", {}, "সাজান"), sortSel]));
+      // Filters are always shown (even with a single choice) so people can see
+      // the list can be narrowed down once more resources arrive.
+      fo.categories.forEach((c) => catSel.appendChild(h("option", { value: String(c.id) }, c.name)));
+      filters.appendChild(h("div", { class: "field" }, [h("label", {}, "ক্যাটাগরি"), catSel]));
+      fo.divisions.forEach((d) => divSel.appendChild(h("option", { value: d }, d)));
+      filters.appendChild(h("div", { class: "field" }, [h("label", {}, "বিভাগ"), divSel]));
+      filters.appendChild(h("div", { class: "field" }, [h("label", {}, "সর্টিং"), sortSel]));
     }
     if (!append) listBox.innerHTML = "";
     if (!data.resources.length && !append) {
