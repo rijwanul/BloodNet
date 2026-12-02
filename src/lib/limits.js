@@ -182,3 +182,35 @@ export async function purgeExpiredLimits(env) {
     if (!isMissingTable(e)) throw e;
   }
 }
+
+// ---------------------------------------------------------------- flags
+// Short-lived "confirmed" markers (for example "this user just proved their
+// password", used before changing the login number). Kept in rate_limits like
+// the counters; falls back to KV until that table exists.
+export async function setFlag(env, key, minutes) {
+  const expires = Date.now() + minutes * 60 * 1000;
+  try {
+    await env.DB
+      .prepare("INSERT INTO rate_limits (key, count, expires_at) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = 1, expires_at = excluded.expires_at")
+      .bind(key, expires)
+      .run();
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+    await env.KV.put(key, "1", { expirationTtl: Math.max(60, Math.round(minutes * 60)) });
+  }
+}
+
+export async function hasFlag(env, key) {
+  try {
+    const row = await env.DB.prepare("SELECT expires_at FROM rate_limits WHERE key = ?").bind(key).first();
+    return !!(row && row.expires_at > Date.now());
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+    return !!(await env.KV.get(key));
+  }
+}
+
+export async function clearFlag(env, key) {
+  await resetWindowCounter(env, key);
+  try { await env.KV.delete(key); } catch { /* nothing stored in KV */ }
+}

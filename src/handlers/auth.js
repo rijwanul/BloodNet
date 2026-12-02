@@ -1,6 +1,6 @@
 import { ok, err, readJson, isValidBdMobile, genOtp, hashPassword, verifyPassword, nowIso } from "../lib/util.js";
 import { getSettings, settingInt } from "../lib/settings.js";
-import { storeOtp, verifyOtp, bumpWindowCounter, peekWindowCounter, resetWindowCounter } from "../lib/limits.js";
+import { storeOtp, verifyOtp, bumpWindowCounter, peekWindowCounter, resetWindowCounter, hasFlag } from "../lib/limits.js";
 import { dispatchOtp, sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields, bumpSessionVersion } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
@@ -34,6 +34,17 @@ export async function handleOtpSend(request, env) {
   const purpose = body.purpose;
   if (!isValidBdMobile(mobile)) return err("সঠিক মোবাইল নাম্বার দিন");
   if (!OTP_PURPOSES.includes(purpose)) return err("Invalid OTP purpose");
+
+  // An OTP for a new login number is only sent to a logged-in user who has
+  // just confirmed their password (see handleMobileChangeVerify). Anyone else
+  // asking for this purpose gets nothing, so it cannot be used to send SMS.
+  if (purpose === "change_mobile") {
+    const me = await getCurrentUser(request, env);
+    if (!me) return err("লগইন প্রয়োজন", 401);
+    if (!(await hasFlag(env, `mobunlock:${me.id}`))) {
+      return err("সময় শেষ হয়েছে অথবা পাসওয়ার্ড নিশ্চিত করা হয়নি। আবার পাসওয়ার্ড দিয়ে নিশ্চিত করুন।", 403, { code: "locked" });
+    }
+  }
 
   const settings = await getSettings(env.DB);
   // Per-IP limit, only for NEW numbers (register / change mobile): that is
