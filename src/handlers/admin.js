@@ -177,7 +177,7 @@ export async function handleUsersList(request, env) {
   const perPage = 50;
   const offset = (page - 1) * perPage;
 
-  let query = "SELECT id, mobile, name, username_display, is_admin, is_root_admin, is_donor, blood_group, eligibility_status, disabled, must_change_password, created_at FROM users WHERE deleted = 0";
+  let query = "SELECT id, mobile, name, username_display, is_admin, is_root_admin, permissions_json, is_donor, blood_group, eligibility_status, disabled, must_change_password, created_at FROM users WHERE deleted = 0";
   const binds = [];
   if (q) {
     query += " AND (mobile LIKE ? OR name LIKE ? OR username_display LIKE ?)";
@@ -234,11 +234,28 @@ export async function handleUserUpdate(request, env, id) {
   if (typeof body.name === "string") { fields.push("name = ?"); values.push(body.name); }
   if (body.bloodGroup !== undefined) { fields.push("blood_group = ?"); values.push(body.bloodGroup || null); }
   if (body.isDonor !== undefined) { fields.push("is_donor = ?"); values.push(body.isDonor ? 1 : 0); }
+  // Nobody can change their own admin status, permissions or disabled flag
+  // (otherwise an admin with only "manage users" could grant themselves
+  // everything).
+  const isSelf = target.id === admin.id;
+  if (isSelf && (body.isAdmin !== undefined || body.permissions !== undefined || body.disabled !== undefined)) {
+    return err("নিজের এডমিন স্ট্যাটাস বা অনুমতি পরিবর্তন করা যাবে না", 403);
+  }
   if (body.isAdmin !== undefined && !target.is_root_admin) { fields.push("is_admin = ?"); values.push(body.isAdmin ? 1 : 0); }
   if (body.permissions !== undefined && !target.is_root_admin) {
+    if (!Array.isArray(body.permissions)) return err("অনুমতির তালিকা সঠিক নয়");
     const valid = body.permissions.filter((p) => PERMISSIONS.some((x) => x.key === p));
+    let next = valid;
+    if (!admin.is_root_admin) {
+      // A non-root admin can only give or take away permissions they hold
+      // themselves; any other permission the target has stays as it is.
+      const mine = new Set(PERMISSIONS.map((x) => x.key).filter((k) => hasPermission(admin, k)));
+      let current = [];
+      try { current = JSON.parse(target.permissions_json || "[]"); } catch { current = []; }
+      next = [...new Set([...current.filter((k) => !mine.has(k)), ...valid.filter((k) => mine.has(k))])];
+    }
     fields.push("permissions_json = ?");
-    values.push(JSON.stringify(valid));
+    values.push(JSON.stringify(next));
   }
   // Admin editing username: same reserved-word + uniqueness rules as a
   // donor claiming their own, so an admin can't accidentally hand out a
@@ -340,13 +357,15 @@ export async function handleUserBulkAction(request, env) {
     generatedPassword = manualPassword ? null : newPassword; // only surface it back to the admin when it was auto-generated
 
     const passwordHash = await hashPassword(newPassword);
-    await env.DB.prepare(`UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE id IN (${placeholders})`).bind(passwordHash, nowIso(), ...ids).run();
+    // The root admin's password is never reset by another admin (same rule
+    // as edit/disable/delete above).
+    await env.DB.prepare(`UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE id IN (${placeholders}) AND is_root_admin = 0`).bind(passwordHash, nowIso(), ...ids).run();
 
     // Inform each affected account holder by SMS so a password reset never
     // happens silently from their point of view.
     const settings = await getSettings(env.DB);
     const { sendNotificationSmsBatch, fillTemplate, smsVarsFromRow } = await import("../lib/sms.js");
-    const { results: targets } = await env.DB.prepare(`SELECT id, mobile, name, message_prefs, is_donor, eligibility_status, telegram_chat_id, telegram_bot_id FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
+    const { results: targets } = await env.DB.prepare(`SELECT id, mobile, name, message_prefs, is_donor, eligibility_status, telegram_chat_id, telegram_bot_id FROM users WHERE id IN (${placeholders}) AND is_root_admin = 0`).bind(...ids).all();
     // People who switched off this SMS never get the new password by SMS, so
     // the admin is told how many to pass it to another way.
     const { smsBlockedByUser } = await import("../lib/msgprefs.js");

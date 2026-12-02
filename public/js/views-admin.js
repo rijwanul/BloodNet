@@ -469,13 +469,24 @@ async function renderUserEditForm(area, u, onDone) {
   body.appendChild(bgWrap);
   isDonorCb.onchange = () => (bgWrap.style.display = isDonorCb.checked ? "block" : "none");
 
-  const isAdmin = h("input", { type: "checkbox" }); isAdmin.checked = !!u.is_admin; isAdmin.disabled = !!u.is_root_admin;
+  // Your own admin status and permissions can't be changed by you, and a
+  // non-root admin can only tick/untick permissions they hold themselves
+  // (the server enforces both; this just shows it).
+  const me = (typeof APP !== "undefined" && APP.user) || {};
+  const isSelf = me.id === u.id;
+  const myPerms = new Set(me.permissions || []);
+  let currentPerms = [];
+  try { currentPerms = JSON.parse(u.permissions_json || "[]"); } catch { currentPerms = []; }
+  const isAdmin = h("input", { type: "checkbox" }); isAdmin.checked = !!u.is_admin; isAdmin.disabled = !!u.is_root_admin || isSelf;
   body.appendChild(h("div", { class: "checkbox-row" }, [isAdmin, h("span", { class: "lbl" }, "এডমিন")]));
+  if (isSelf) body.appendChild(h("p", { class: "small muted" }, "নিজের এডমিন স্ট্যাটাস বা অনুমতি নিজে পরিবর্তন করা যায় না।"));
 
   const permsWrap = h("div", { style: "display:" + (u.is_admin ? "block" : "none") });
   const { permissions } = await API.get("/api/admin/permissions");
   const permChecks = permissions.map((p) => {
     const cb = h("input", { type: "checkbox", value: p.key });
+    cb.checked = currentPerms.includes(p.key);
+    cb.disabled = isSelf || !!u.is_root_admin || (!me.isRootAdmin && !myPerms.has(p.key));
     permsWrap.appendChild(h("div", { class: "checkbox-row" }, [cb, h("span", { class: "lbl" }, p.label)]));
     return [cb, p.key];
   });
@@ -496,9 +507,10 @@ async function renderUserEditForm(area, u, onDone) {
   saveBtn.onclick = async () => {
     const perms = permChecks.filter(([cb]) => cb.checked).map(([, key]) => key);
     const payload = {
-      name: name.value, isAdmin: isAdmin.checked, permissions: perms,
+      name: name.value,
       isDonor: isDonorCb.checked, mobile: mobileField.value.trim(), username: usernameField.value.trim(),
     };
+    if (!isSelf && !u.is_root_admin) { payload.isAdmin = isAdmin.checked; payload.permissions = perms; }
     if (isDonorCb.checked) { payload.bloodGroup = bloodGroup; payload.eligibilityStatus = eligSelect.value; }
     try {
       await API.put(`/api/admin/users/${u.id}`, payload);
