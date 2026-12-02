@@ -508,7 +508,7 @@ export async function handleSmsSettingsGet(request, env) {
     sms_over_limit_otp_message: settings.sms_over_limit_otp_message || "আপনার দৈনিক এসএমএস লিমিট শেষ হয়েছে। 01883-600680 নাম্বারে কল করুন",    otp_min_gap_seconds: settings.otp_min_gap_seconds || "60",
     otp_limit_per_number_hour: settings.otp_limit_per_number_hour || "3",
     otp_limit_per_number_day: settings.otp_limit_per_number_day || "5",
-    otp_limit_per_ip_hour: settings.otp_limit_per_ip_hour || "10",
+    otp_limit_per_ip_hour: settings.otp_limit_per_ip_hour || "20",
     otp_limit_global_day: settings.otp_limit_global_day || "300",
   });
 }
@@ -660,6 +660,9 @@ export async function handleSiteSettingsGet(request, env) {
     eligibility_wait_months: settings.eligibility_wait_months,
     self_deletion_enabled: settings.self_deletion_enabled === "1",
     session_days: settings.session_days || "90",
+    login_fail_limit_account: settings.login_fail_limit_account || "5",
+    login_fail_window_minutes: settings.login_fail_window_minutes || "15",
+    login_fail_limit_ip: settings.login_fail_limit_ip || "50",
     show_seek_option: settings.show_seek_option !== "0",
     show_join_option: settings.show_join_option !== "0",
     show_logout_button: settings.show_logout_button === "1",
@@ -698,6 +701,14 @@ export async function handleSiteSettingsUpdate(request, env) {
   if (body.eligibility_wait_months !== undefined) patch.eligibility_wait_months = String(parseInt(body.eligibility_wait_months, 10) || 0);
   if (body.self_deletion_enabled !== undefined) patch.self_deletion_enabled = body.self_deletion_enabled ? "1" : "0";
   if (body.session_days !== undefined) patch.session_days = String(Math.max(1, parseInt(body.session_days, 10) || 90));
+  // Login protection: the per-number limit and window must stay at least 1;
+  // the per-IP limit may be 0 (= no IP limit).
+  for (const [k, min, def] of [["login_fail_limit_account", 1, 5], ["login_fail_window_minutes", 1, 15], ["login_fail_limit_ip", 0, 50]]) {
+    if (body[k] !== undefined && String(body[k]).trim() !== "") {
+      const n = parseInt(body[k], 10);
+      patch[k] = String(Math.max(min, Number.isFinite(n) ? n : def));
+    }
+  }
   if (body.show_seek_option !== undefined) patch.show_seek_option = body.show_seek_option ? "1" : "0";
   if (body.show_join_option !== undefined) patch.show_join_option = body.show_join_option ? "1" : "0";
   if (body.show_logout_button !== undefined) patch.show_logout_button = body.show_logout_button ? "1" : "0";

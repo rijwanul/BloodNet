@@ -940,12 +940,13 @@ ViewsAdmin.smsSettings = async function (view) {
   const otpGapField = otpNum("otp_min_gap_seconds", "60");
   const otpNumHourField = otpNum("otp_limit_per_number_hour", "3");
   const otpNumDayField = otpNum("otp_limit_per_number_day", "5");
-  const otpIpHourField = otpNum("otp_limit_per_ip_hour", "10");
+  const otpIpHourField = otpNum("otp_limit_per_ip_hour", "20");
   const otpGlobalDayField = otpNum("otp_limit_global_day", "300");
   otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "একই নাম্বারে দুইটি OTP এর মাঝে কমপক্ষে (সেকেন্ড)"), otpGapField]));
   otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি নাম্বারে সর্বোচ্চ OTP (প্রতি ঘণ্টা)"), otpNumHourField]));
   otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি নাম্বারে সর্বোচ্চ OTP (২৪ ঘণ্টায়)"), otpNumDayField]));
-  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "একই ইন্টারনেট সংযোগ (IP) থেকে সর্বোচ্চ OTP অনুরোধ (প্রতি ঘণ্টা)"), otpIpHourField]));
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "একই ইন্টারনেট সংযোগ (IP) থেকে নতুন নাম্বারে সর্বোচ্চ OTP (প্রতি ঘণ্টা)"), otpIpHourField,
+    h("div", { class: "field-hint" }, "শুধু রেজিস্ট্রেশন ও নাম্বার পরিবর্তনের OTP গোনা হয় (পাসওয়ার্ড রিসেট নয়)। মোবাইল ডাটায় অনেকে একই IP ব্যবহার করেন, তাই খুব কম রাখবেন না। ০ দিলে IP লিমিট বন্ধ।")]));
   otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "পুরো সাইটে সর্বোচ্চ OTP (২৪ ঘণ্টায়)"), otpGlobalDayField, h("div", { class: "field-hint" }, "এটি পূর্ণ হলে এক্টিভিটি লগে সতর্কতা দেখাবে এবং ২৪ ঘণ্টা পর্যন্ত নতুন OTP যাবে না।")]));
   content.appendChild(otpLimCard);
 
@@ -1445,6 +1446,17 @@ ViewsAdmin.siteSettings = async function (view) {
   const sessionDays = h("input", { type: "number", min: "1" }); sessionDays.value = s.session_days || "90";
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "লগইন সেশন কতদিন মনে রাখবে (দিন)"), sessionDays]));
 
+  // ---- login protection (wrong-password limits) ----
+  const loginAcct = h("input", { type: "number", min: "1" }); loginAcct.value = s.login_fail_limit_account || "5";
+  const loginWindow = h("input", { type: "number", min: "1" }); loginWindow.value = s.login_fail_window_minutes || "15";
+  const loginIp = h("input", { type: "number", min: "0" }); loginIp.value = s.login_fail_limit_ip || "50";
+  card.appendChild(h("h4", {}, "লগইন সুরক্ষা"));
+  card.appendChild(h("p", { class: "small muted" }, "অনেকবার ভুল পাসওয়ার্ড দিলে কিছুক্ষণের জন্য লগইন বন্ধ থাকে, যাতে কেউ পাসওয়ার্ড অনুমান করতে না পারে। পাসওয়ার্ড রিসেট তখনও কাজ করে।"));
+  card.appendChild(h("div", { class: "field" }, [h("label", {}, "একই নাম্বারে সর্বোচ্চ ভুল পাসওয়ার্ড"), loginAcct]));
+  card.appendChild(h("div", { class: "field" }, [h("label", {}, "কত মিনিটের মধ্যে (এবং কত মিনিট বন্ধ থাকবে)"), loginWindow]));
+  card.appendChild(h("div", { class: "field" }, [h("label", {}, "একই ইন্টারনেট সংযোগ (IP) থেকে সর্বোচ্চ ভুল পাসওয়ার্ড (প্রতি ঘণ্টা)"), loginIp,
+    h("div", { class: "field-hint" }, "মোবাইল ডাটায় অনেকে একই IP ব্যবহার করেন, তাই খুব কম রাখবেন না। ০ দিলে IP লিমিট বন্ধ।")]));
+
   const delRow = h("div", { class: "toggle-row" });
   const delCb = h("input", { type: "checkbox" }); delCb.checked = !!s.self_deletion_enabled;
   wireInstantToggle(delCb, (p) => API.put("/api/admin/site-settings", p), "self_deletion_enabled");
@@ -1564,6 +1576,7 @@ ViewsAdmin.siteSettings = async function (view) {
       eligibility_wait_months: waitMonths.value,
       whatsapp_seek_message: whatsappMsgField.value,
       self_deletion_enabled: delCb.checked, session_days: sessionDays.value,
+      login_fail_limit_account: loginAcct.value, login_fail_window_minutes: loginWindow.value, login_fail_limit_ip: loginIp.value,
       show_seek_option: seekCb.checked, show_join_option: joinCb.checked, show_logout_button: logoutCb.checked, profile_share_base_url: shareBaseField.value,
       otp_required_for_number_change: otpCb.checked, call_limit_count: callLimitCount.value, call_limit_minutes: callLimitMinutes.value,
       donor_lock_minutes: lockMinutes.value, call_status_timer_seconds: timerSeconds.value, mask_visible_digits: maskDigits.value,
