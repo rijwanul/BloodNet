@@ -272,6 +272,12 @@ export async function handleUserUpdate(request, env, id) {
   }
   // Admin editing mobile: same uniqueness rule mobile always has.
   if (typeof body.mobile === "string" && body.mobile.trim() && body.mobile.trim() !== target.mobile) {
+    // Another admin's login number can only be changed by the root admin:
+    // otherwise an admin could move a stronger admin's number to their own
+    // phone and take that account over with "forgot password".
+    if (target.is_admin && !isSelf && !admin.is_root_admin) {
+      return err("অন্য এডমিনের মোবাইল নাম্বার শুধু রুট এডমিন পরিবর্তন করতে পারবেন", 403);
+    }
     const mobile = body.mobile.trim();
     if (!isValidBdMobile(mobile)) return err("সঠিক মোবাইল নাম্বার দিন");
     const taken = await env.DB.prepare("SELECT id FROM users WHERE mobile = ? AND id != ?").bind(mobile, id).first();
@@ -331,6 +337,7 @@ export async function handleUserBulkAction(request, env) {
   const placeholders = ids.map(() => "?").join(",");
   let generatedPassword = null;
   let smsOffCount = 0;
+  let skippedAdmins = 0;
 
   if (action === "delete") {
     // Same mobile-freeing rationale as handleUserDelete above - done as a
@@ -358,14 +365,19 @@ export async function handleUserBulkAction(request, env) {
 
     const passwordHash = await hashPassword(newPassword);
     // The root admin's password is never reset by another admin (same rule
-    // as edit/disable/delete above).
-    await env.DB.prepare(`UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE id IN (${placeholders}) AND is_root_admin = 0`).bind(passwordHash, nowIso(), ...ids).run();
+    // as edit/disable/delete above), and only the root admin can reset an
+    // admin's password. Skipped accounts are reported back.
+    const targetFilter = admin.is_root_admin ? "is_root_admin = 0" : "is_root_admin = 0 AND is_admin = 0";
+    const countRow = await env.DB.prepare(`SELECT COUNT(*) AS c FROM users WHERE id IN (${placeholders}) AND ${targetFilter}`).bind(...ids).first();
+    skippedAdmins = ids.length - (countRow ? countRow.c : 0);
+    if (countRow && countRow.c === 0) return err("নির্বাচিত কোনো একাউন্টের পাসওয়ার্ড রিসেট করার অনুমতি আপনার নেই (এডমিনের পাসওয়ার্ড শুধু রুট এডমিন রিসেট করতে পারবেন)", 403);
+    await env.DB.prepare(`UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE id IN (${placeholders}) AND ${targetFilter}`).bind(passwordHash, nowIso(), ...ids).run();
 
     // Inform each affected account holder by SMS so a password reset never
     // happens silently from their point of view.
     const settings = await getSettings(env.DB);
     const { sendNotificationSmsBatch, fillTemplate, smsVarsFromRow } = await import("../lib/sms.js");
-    const { results: targets } = await env.DB.prepare(`SELECT id, mobile, name, message_prefs, is_donor, eligibility_status, telegram_chat_id, telegram_bot_id FROM users WHERE id IN (${placeholders}) AND is_root_admin = 0`).bind(...ids).all();
+    const { results: targets } = await env.DB.prepare(`SELECT id, mobile, name, message_prefs, is_donor, eligibility_status, telegram_chat_id, telegram_bot_id FROM users WHERE id IN (${placeholders}) AND ${targetFilter}`).bind(...ids).all();
     // Sessions made with the old password end (root is never in targets).
     await bumpSessionVersion(env, targets.map((t) => t.id));
     // People who switched off this SMS never get the new password by SMS, so
@@ -386,7 +398,7 @@ export async function handleUserBulkAction(request, env) {
     return err("Invalid action");
   }
   await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `বাল্ক একশন (${action}) প্রয়োগ করেছেন ${ids.length} জন ইউজারে` });
-  return ok({ applied: true, count: ids.length, generatedPassword, smsOffCount });
+  return ok({ applied: true, count: ids.length - skippedAdmins, generatedPassword, smsOffCount, skippedAdmins });
 }
 
 function parseCsv(text) {

@@ -341,7 +341,8 @@ function renderBulkResetPasswordModal(ids, onDone) {
       const res = await API.post("/api/admin/users/bulk", { ids, action: "reset_password", newPassword: pwField.value.trim() || undefined });
       closeModal();
       // People who turned SMS off do not get the new password by SMS.
-      const smsOffNote = res.smsOffCount > 0 ? ` সতর্কতা: ${res.smsOffCount} জন ইউজার এসএমএস বন্ধ রেখেছেন, তাঁরা নতুন পাসওয়ার্ড এসএমএসে পাবেন না। অন্যভাবে জানিয়ে দিন।` : "";
+      const smsOffNote = (res.smsOffCount > 0 ? ` সতর্কতা: ${res.smsOffCount} জন ইউজার এসএমএস বন্ধ রেখেছেন, তাঁরা নতুন পাসওয়ার্ড এসএমএসে পাবেন না। অন্যভাবে জানিয়ে দিন।` : "")
+        + (res.skippedAdmins > 0 ? ` ${res.skippedAdmins} জন এডমিনের পাসওয়ার্ড রিসেট হয়নি (শুধু রুট এডমিন পারবেন)।` : "");
       if (res.generatedPassword) {
         infoModal(`নতুন পাসওয়ার্ড স্বয়ংক্রিয়ভাবে তৈরি হয়েছে:${smsOffNote}`, { title: "পাসওয়ার্ড রিসেট হয়েছে", copyValue: res.generatedPassword });
       } else if (smsOffNote) {
@@ -448,8 +449,14 @@ async function renderUserImportForm(area, onDone) {
 async function renderUserEditForm(area, u, onDone) {
   const body = h("div", { class: "stack" });
 
+  // Only the root admin can change another admin's number or reset their
+  // password (the server enforces this too).
+  const meUser = (typeof APP !== "undefined" && APP.user) || {};
+  const adminLockedForMe = !!u.is_admin && meUser.id !== u.id && !meUser.isRootAdmin;
   const mobileField = h("input", { type: "text" }); mobileField.value = u.mobile;
-  body.appendChild(h("div", { class: "field" }, [h("label", {}, "মোবাইল"), mobileField]));
+  if (adminLockedForMe) mobileField.readOnly = true;
+  body.appendChild(h("div", { class: "field" }, [h("label", {}, "মোবাইল"), mobileField,
+    adminLockedForMe ? h("div", { class: "field-hint" }, "অন্য এডমিনের মোবাইল নাম্বার ও পাসওয়ার্ড শুধু রুট এডমিন পরিবর্তন করতে পারবেন।") : null]));
 
   const usernameField = h("input", { type: "text" }); usernameField.value = u.username_display || "";
   body.appendChild(h("div", { class: "field" }, [h("label", {}, "ইউজারনেইম"), usernameField]));
@@ -496,7 +503,7 @@ async function renderUserEditForm(area, u, onDone) {
   const resetBtn = h("button", { class: "btn btn-outline btn-sm" }, [icon("key-round", "small"), " পাসওয়ার্ড রিসেট"]);
   const disableBtn = h("button", { class: "btn btn-outline btn-sm" }, [icon(u.disabled ? "user-check" : "user-x", "small"), u.disabled ? "সক্রিয় করুন" : "নিষ্ক্রিয় করুন"]);
   const deleteBtn = h("button", { class: "btn btn-outline btn-sm", style: "color:var(--primary)" }, [icon("trash-2", "small"), "ডিলিট"]);
-  body.appendChild(h("div", { class: "row", style: "flex-wrap:wrap;margin-top:6px" }, [resetBtn, disableBtn, deleteBtn]));
+  body.appendChild(h("div", { class: "row", style: "flex-wrap:wrap;margin-top:6px" }, [adminLockedForMe ? null : resetBtn, disableBtn, deleteBtn]));
 
   const saveBtn = h("button", { class: "btn btn-primary" }, [icon("save", "small"), "সংরক্ষণ করুন"]);
   const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বাতিল"]);
