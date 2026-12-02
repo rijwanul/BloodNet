@@ -2,6 +2,8 @@ import { err, isValidBloodGroup } from "./lib/util.js";
 import { normalizeBloodGroupParam } from "./lib/blood-group.js";
 import * as auth from "./handlers/auth.js";
 import * as seek from "./handlers/seek.js";
+import { AVAILABLE_NOW_SQL } from "./handlers/seek.js";
+import { cachedResponse } from "./lib/cache.js";
 import * as seeklist from "./handlers/seeklist.js";
 import * as bulksms from "./handlers/bulksms.js";
 import * as me from "./handlers/me.js";
@@ -230,16 +232,28 @@ function formatSeekUpdateTimestamp(date) {
 // Returns null for any other path, a missing/invalid bg, or on any DB
 // error - callers should keep the normal site-wide title/description in
 // that case, never block the page over this.
+// Donor count for link previews, kept in memory for a minute per blood
+// group so repeated loads of a shared /seek link don't each query D1.
+const SEEK_COUNT_CACHE_MS = 60 * 1000;
+const seekCountCache = new Map();
+async function cachedSeekCount(env, bloodGroup) {
+  const hit = seekCountCache.get(bloodGroup);
+  if (hit && Date.now() - hit.at < SEEK_COUNT_CACHE_MS) return hit.count;
+  const row = await env.DB
+    .prepare(`SELECT COUNT(*) as c FROM users WHERE ${AVAILABLE_NOW_SQL} AND blood_group = ?`)
+    .bind(bloodGroup)
+    .first();
+  const count = row ? row.c : 0;
+  seekCountCache.set(bloodGroup, { count, at: Date.now() });
+  return count;
+}
+
 async function seekBrandOverride(env, url, siteTitle) {
   if (url.pathname.replace(/\/+$/, "") !== "/seek") return null;
   const bloodGroup = normalizeBloodGroupParam(url.searchParams.get("bg"));
   if (!isValidBloodGroup(bloodGroup)) return null;
   try {
-    const row = await env.DB
-      .prepare("SELECT COUNT(*) as c FROM users WHERE is_donor = 1 AND blood_group = ? AND eligibility_status = 'on' AND deleted = 0")
-      .bind(bloodGroup)
-      .first();
-    const count = row ? row.c : 0;
+    const count = await cachedSeekCount(env, bloodGroup);
     const titleSuffix = siteTitle ? ` - ${siteTitle}` : "";
     const updatedAt = formatSeekUpdateTimestamp(new Date());
     return {
@@ -316,7 +330,7 @@ async function routeApi(request, env, path, ctx) {
   if (seg[1] === "u" && seg[2] && method === "GET") return profile.handlePublicProfile(request, env, decodeURIComponent(seg[2]), ctx);
 
   // ---- ABOUT PAGE (public) ----
-  if (path === "/api/about" && method === "GET") return about.handleAbout(request, env);
+  if (path === "/api/about" && method === "GET") return cachedResponse(request, ctx, 60, () => about.handleAbout(request, env));
 
   // ---- DEVELOPER API (key-authenticated, rate limited) ----
   if (path === "/api/v1" || path.startsWith("/api/v1/")) return handleApiV1(request, env, ctx, path);
@@ -343,7 +357,7 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/calls/received-summary" && method === "GET") return calls.handleReceivedCallsSummary(request, env);
 
   // ---- PUBLIC SETTINGS (site branding, used by every page) ----
-  if (path === "/api/settings/public" && method === "GET") return admin.handlePublicSettings(request, env);
+  if (path === "/api/settings/public" && method === "GET") return cachedResponse(request, ctx, 30, () => admin.handlePublicSettings(request, env));
 
   // ---- TELEGRAM BOT ----
   // :botId is this app's own D1 row id for the bot (see telegram_bots in
@@ -430,7 +444,7 @@ async function routeApi(request, env, path, ctx) {
   if (seg[2] === "multisite-branding" && seg[3] && method === "DELETE") return admin.handleMultisiteDelete(request, env, seg[3]);
 
   // Public locations list is also used outside admin (signup forms etc.)
-  if (path === "/api/locations" && method === "GET") return admin.handleLocationsList(request, env);
+  if (path === "/api/locations" && method === "GET") return cachedResponse(request, ctx, 60, () => admin.handleLocationsList(request, env));
 
   return err("Not found", 404);
 }

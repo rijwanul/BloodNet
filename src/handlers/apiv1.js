@@ -5,7 +5,7 @@ import { normalizeBloodGroupParam, shortBloodGroupCode } from "../lib/blood-grou
 import { getSettings } from "../lib/settings.js";
 import { hashApiKey, devDefaults, usageSummary, blockedBy, recordHitStatements } from "../lib/developers.js";
 import { resourcesPayload } from "./resources.js";
-import { wakeSnoozedDonors } from "./seek.js";
+import { AVAILABLE_NOW_SQL } from "./seek.js";
 import { DIVISIONS, SORT_MODES } from "../lib/resources.js";
 
 const CORS = {
@@ -54,9 +54,8 @@ async function endpointStatsDonors(env, url) {
     }
   }
   // Same "available" rule as the seek page: donors who are ON right now.
-  await wakeSnoozedDonors(env.DB);
   const { results } = await env.DB
-    .prepare("SELECT blood_group, COUNT(*) AS c FROM users WHERE is_donor = 1 AND eligibility_status = 'on' AND deleted = 0 GROUP BY blood_group")
+    .prepare(`SELECT blood_group, COUNT(*) AS c FROM users WHERE ${AVAILABLE_NOW_SQL} GROUP BY blood_group`)
     .all();
   const byGroup = {};
   for (const g of BLOOD_GROUPS) byGroup[g] = 0;

@@ -599,7 +599,6 @@ export async function handleSiteApisUpdate(request, env) {
 
 // ------------------------------------------------------------- LOCATIONS
 export async function handleLocationsList(request, env) {
-  const user = await getCurrentUser(request, env);
   // Public read (needed for signup/profile forms); write is permission-gated below.
   const { results } = await env.DB.prepare("SELECT * FROM locations ORDER BY parent_id IS NOT NULL, sort_order ASC, name ASC").all();
   return ok({ locations: results });
