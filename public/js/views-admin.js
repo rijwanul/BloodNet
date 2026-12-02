@@ -273,36 +273,69 @@ ViewsAdmin.users = async function (view) {
     listArea.innerHTML = "";
     if (!users.length) { listArea.appendChild(h("p", { class: "muted" }, "কোনো ইউজার পাওয়া যায়নি")); return; }
 
-    const bulkBar = h("div", { class: "row", style: "margin-bottom:10px" });
+    // Bulk actions: one selection shared by the table (desktop) and the cards
+    // (phones); ticking a user in either place ticks it in both.
+    const bulkBar = h("div", { class: "bulk-bar" });
     const selectAll = h("input", { type: "checkbox" });
+    const countLabel = h("span", { class: "small muted" }, "");
     const bulkSelect = h("select");
     [["disable", "নিষ্ক্রিয় করুন"], ["enable", "সক্রিয় করুন"], ["reset_password", "পাসওয়ার্ড রিসেট"], ["sms_limit", "এসএমএস লিমিট পরিবর্তন"], ["delete", "ডিলিট"]]
       .forEach(([v, l]) => bulkSelect.appendChild(h("option", { value: v }, l)));
     const bulkBtn = h("button", { class: "btn btn-sm btn-outline" }, [icon("check", "small"), "প্রয়োগ করুন"]);
-    bulkBar.appendChild(selectAll); bulkBar.appendChild(bulkSelect); bulkBar.appendChild(bulkBtn);
+    bulkBar.appendChild(h("div", { class: "bulk-bar__top" }, [h("label", { class: "bulk-bar__all" }, [selectAll, " সব নির্বাচন"]), countLabel]));
+    bulkBar.appendChild(h("div", { class: "bulk-bar__actions" }, [bulkSelect, bulkBtn]));
     listArea.appendChild(bulkBar);
 
-    const table = h("table");
-    table.appendChild(h("tr", {}, ["", "মোবাইল", "নাম", "রোল", "ডোনার", "স্ট্যাটাস", ""].map((t) => h("th", {}, t))));
-    const checks = [];
-    users.forEach((u) => {
+    const boxes = new Map(); // id -> [checkbox in the table, checkbox in the card]
+    const selectedIds = () => [...boxes].filter(([, pair]) => pair[0].checked).map(([id]) => id);
+    const syncCount = () => {
+      const n = selectedIds().length;
+      countLabel.textContent = n ? `${toBnDigits(n)} জন নির্বাচিত` : "";
+      selectAll.checked = n > 0 && n === users.length;
+    };
+    const makeBox = (id) => {
       const cb = h("input", { type: "checkbox" });
-      checks.push([cb, u.id]);
+      cb.onchange = () => { boxes.get(id).forEach((o) => (o.checked = cb.checked)); syncCount(); };
+      return cb;
+    };
+
+    const table = h("table", { class: "user-table-el" });
+    table.appendChild(h("tr", {}, ["", "মোবাইল", "নাম", "রোল", "ডোনার", "স্ট্যাটাস", ""].map((t) => h("th", {}, t))));
+    const cards = h("div", { class: "user-cards" });
+    users.forEach((u) => {
+      const tableCb = makeBox(u.id);
+      const cardCb = makeBox(u.id);
+      boxes.set(u.id, [tableCb, cardCb]);
       const roleLabel = u.is_root_admin ? "রুট এডমিন" : u.is_admin ? "এডমিন" : "সাধারণ";
-      const editBtn = h("button", { class: "btn btn-sm btn-outline", onclick: () => renderUserEditForm(formArea, u, loadUsers) }, [icon("pencil", "small"), " এডিট"]);
-      const mobileCell = u.username_display
-        ? h("a", { href: "/" + u.username_display, "data-link": "" }, u.mobile)
-        : u.mobile;
+      const statusLabel = u.disabled ? "নিষ্ক্রিয়" : "সক্রিয়";
+      const donorLabel = u.is_donor ? "হ্যাঁ" : "না";
+      // A fresh element each time: the same node cannot sit in the table and the card.
+      const editBtn = () => h("button", { class: "btn btn-sm btn-outline", onclick: () => renderUserEditForm(formArea, u, loadUsers) }, [icon("pencil", "small"), " এডিট"]);
+      const mobileCell = () => (u.username_display ? h("a", { href: "/" + u.username_display, "data-link": "" }, u.mobile) : h("span", {}, u.mobile));
       table.appendChild(h("tr", {}, [
-        h("td", {}, cb), h("td", {}, mobileCell), h("td", {}, u.name || "-"), h("td", {}, roleLabel),
-        h("td", {}, u.is_donor ? "হ্যাঁ" : "না"), h("td", {}, u.disabled ? "নিষ্ক্রিয়" : "সক্রিয়"), h("td", {}, editBtn),
+        h("td", {}, tableCb), h("td", {}, mobileCell()), h("td", {}, u.name || "-"), h("td", {}, roleLabel),
+        h("td", {}, donorLabel), h("td", {}, statusLabel), h("td", {}, editBtn()),
+      ]));
+      cards.appendChild(h("div", { class: "user-card" }, [
+        h("div", { class: "user-card__top" }, [
+          cardCb,
+          h("div", { class: "user-card__name" }, u.name || u.username_display || "নাম নেই"),
+          editBtn(),
+        ]),
+        h("div", { class: "user-card__meta" }, [
+          mobileCell(),
+          h("span", { class: "badge badge-bg" }, roleLabel),
+          h("span", {}, "ডোনার: " + donorLabel),
+          h("span", { class: u.disabled ? "user-card__off" : "" }, statusLabel),
+        ]),
       ]));
     });
-    listArea.appendChild(h("div", { class: "table-wrap" }, table));
+    listArea.appendChild(h("div", { class: "table-wrap user-table" }, table));
+    listArea.appendChild(cards);
     refreshIcons();
-    selectAll.onchange = () => checks.forEach(([cb]) => (cb.checked = selectAll.checked));
+    selectAll.onchange = () => { boxes.forEach((pair) => pair.forEach((cb) => (cb.checked = selectAll.checked))); syncCount(); };
     bulkBtn.onclick = async () => {
-      const ids = checks.filter(([cb]) => cb.checked).map(([, id]) => id);
+      const ids = selectedIds();
       if (!ids.length) return toast("ইউজার নির্বাচন করুন");
       if (bulkSelect.value === "reset_password") {
         return renderBulkResetPasswordModal(ids, loadUsers);
@@ -387,10 +420,10 @@ function renderSmsLimitOverrideModal(ids, onDone) {
   };
 }
 
+// "নতুন ইউজার" and "CSV ইম্পোর্ট" open as popups (like the edit form), not
+// inside the page. `area` is kept only so the callers stay unchanged.
 function renderUserCreateForm(area, onDone) {
-  area.innerHTML = "";
-  const card = h("div", { class: "card stack" });
-  card.appendChild(h("h3", {}, "নতুন ইউজার"));
+  const body = h("div", { class: "stack" });
   const mobile = h("input", { type: "tel", placeholder: "মোবাইল নাম্বার" });
   const name = h("input", { type: "text", placeholder: "নাম (ঐচ্ছিক)" });
   const pwWrap = passwordField("পাসওয়ার্ড (খালি রাখলে অটো তৈরি হবে)");
@@ -398,51 +431,57 @@ function renderUserCreateForm(area, onDone) {
   password.type = "text"; // admin is creating this on someone's behalf; show plainly by default
   pwWrap.querySelector(".eye-toggle").click(); // sync icon state with the text-by-default choice above
   const changeReq = h("input", { type: "checkbox" });
-  card.appendChild(h("div", { class: "field" }, mobile));
-  card.appendChild(h("div", { class: "field" }, name));
-  card.appendChild(h("div", { class: "field" }, pwWrap));
-  card.appendChild(h("div", { class: "checkbox-row" }, [changeReq, h("span", { class: "lbl" }, "প্রথম লগইনে পাসওয়ার্ড পরিবর্তন বাধ্যতামূলক")]));
+  body.appendChild(h("div", { class: "field" }, [h("label", {}, "মোবাইল নাম্বার"), mobile]));
+  body.appendChild(h("div", { class: "field" }, [h("label", {}, "নাম"), name]));
+  body.appendChild(h("div", { class: "field" }, [h("label", {}, "পাসওয়ার্ড"), pwWrap]));
+  body.appendChild(h("div", { class: "checkbox-row" }, [changeReq, h("span", { class: "lbl" }, "প্রথম লগইনে পাসওয়ার্ড পরিবর্তন বাধ্যতামূলক")]));
   const saveBtn = h("button", { class: "btn btn-primary" }, [icon("plus", "small"), "তৈরি করুন"]);
-  card.appendChild(saveBtn);
-  area.appendChild(card);
+  const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বাতিল"]);
+  openModal({ title: "নতুন ইউজার", body, actions: [cancelBtn, saveBtn] });
+  cancelBtn.onclick = closeModal;
   enterSubmits([mobile, name, password], saveBtn);
+  refreshIcons();
+  mobile.focus();
   saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
     try {
       const res = await API.post("/api/admin/users", { mobile: mobile.value.trim(), name: name.value, password: password.value || undefined, requireChangeOnLogin: changeReq.checked });
-      area.innerHTML = "";
+      closeModal();
       if (res.generatedPassword) {
         infoModal("নতুন ইউজারের জন্য স্বয়ংক্রিয়ভাবে পাসওয়ার্ড তৈরি হয়েছে:", { title: "ইউজার তৈরি হয়েছে", copyValue: res.generatedPassword });
       } else {
         toast("ইউজার তৈরি হয়েছে");
       }
       onDone();
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message); saveBtn.disabled = false; }
   };
 }
 
 async function renderUserImportForm(area, onDone) {
-  area.innerHTML = "";
-  const card = h("div", { class: "card stack" });
-  card.appendChild(h("h3", {}, "CSV ইম্পোর্ট"));
-  card.appendChild(h("p", { class: "small muted" }, "কলাম: mobile, name, password, bloodGroup, isDonor"));
-  const textarea = h("textarea", { placeholder: "mobile,name,password,bloodGroup,isDonor" });
+  const body = h("div", { class: "stack" });
+  body.appendChild(h("p", { class: "small muted" }, "কলাম: mobile, name, password, bloodGroup, isDonor"));
+  const textarea = h("textarea", { placeholder: "mobile,name,password,bloodGroup,isDonor", rows: "8" });
   const changeReq = h("input", { type: "checkbox" });
-  card.appendChild(h("div", { class: "field" }, textarea));
-  card.appendChild(h("div", { class: "checkbox-row" }, [changeReq, h("span", { class: "lbl" }, "প্রথম লগইনে পাসওয়ার্ড পরিবর্তন বাধ্যতামূলক (ডিফল্ট বন্ধ)")]));
+  body.appendChild(h("div", { class: "field" }, textarea));
+  body.appendChild(h("div", { class: "checkbox-row" }, [changeReq, h("span", { class: "lbl" }, "প্রথম লগইনে পাসওয়ার্ড পরিবর্তন বাধ্যতামূলক (ডিফল্ট বন্ধ)")]));
   const btn = h("button", { class: "btn btn-primary" }, [icon("upload", "small"), "ইম্পোর্ট করুন"]);
-  card.appendChild(btn);
-  area.appendChild(card);
+  const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বাতিল"]);
+  openModal({ title: "CSV ইম্পোর্ট", body, actions: [cancelBtn, btn] });
+  cancelBtn.onclick = closeModal;
+  refreshIcons();
+  textarea.focus();
   btn.onclick = async () => {
+    btn.disabled = true;
     try {
       const res = await API.post("/api/admin/users/import", { csv: textarea.value, requireChangeOnLogin: changeReq.checked });
-      area.innerHTML = "";
+      closeModal();
       if (res.errors.length) {
         infoModal(`${res.created} জন তৈরি হয়েছে।\n\nত্রুটি:\n${res.errors.join("\n")}`, { title: "ইম্পোর্ট সম্পন্ন" });
       } else {
         toast(`${res.created} জন তৈরি হয়েছে`);
       }
       onDone();
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message); btn.disabled = false; }
   };
 }
 
