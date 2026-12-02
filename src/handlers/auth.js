@@ -1,6 +1,6 @@
 import { ok, err, readJson, isValidBdMobile, genOtp, hashPassword, verifyPassword, nowIso } from "../lib/util.js";
 import { getSettings, settingInt } from "../lib/settings.js";
-import { storeOtp, verifyOtp } from "../lib/limits.js";
+import { storeOtp, verifyOtp, bumpWindowCounter } from "../lib/limits.js";
 import { dispatchOtp, sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
@@ -25,6 +25,12 @@ export async function handleOtpSend(request, env) {
   if (!OTP_PURPOSES.includes(purpose)) return err("Invalid OTP purpose");
 
   const settings = await getSettings(env.DB);
+  // Per-IP limit first, for every request (also slows down checking which
+  // numbers have an account).
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const ipLimit = await bumpWindowCounter(env, `otpip:${ip}`, settingInt(settings, "otp_limit_per_ip_hour", 10), 60);
+  if (!ipLimit.allowed) return err("অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429, { retryAfterSeconds: ipLimit.retryAfterSeconds });
+
   const existing = await env.DB.prepare("SELECT id FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
   if (purpose === "register" && existing) return err("এই মোবাইল নাম্বারে ইতিমধ্যে একাউন্ট আছে");
   if (purpose === "change_mobile" && existing) return err("এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে");
@@ -32,6 +38,9 @@ export async function handleOtpSend(request, env) {
     // Do not reveal whether the account exists.
     return ok({ sent: true });
   }
+
+  const limited = await checkOtpSendLimits(env, settings, mobile);
+  if (limited) return limited;
 
   const code = genOtp();
   const manual = (settings.manual_otp || "").trim();
@@ -47,6 +56,29 @@ export async function handleOtpSend(request, env) {
     return ok({ sent: true, overLimitMessage: result.overLimitMessage });
   }
   return ok({ sent: true });
+}
+
+// Limits on sending OTPs, so the paid SMS gateway cannot be used to flood a
+// number or to drain the SMS balance. They apply to EVERY number, registered
+// or not (the per-person daily SMS cap only knows registered users). All are
+// admin settings with safe defaults. Returns an error response, or null.
+async function checkOtpSendLimits(env, settings, mobile) {
+  const gapSeconds = settingInt(settings, "otp_min_gap_seconds", 60);
+  if (gapSeconds > 0) {
+    const gap = await bumpWindowCounter(env, `otpgap:${mobile}`, 1, gapSeconds / 60);
+    if (!gap.allowed) return err(`একটু আগেই এই নাম্বারে OTP পাঠানো হয়েছে। ${gap.retryAfterSeconds} সেকেন্ড পর আবার চেষ্টা করুন।`, 429, { retryAfterSeconds: gap.retryAfterSeconds });
+  }
+  const numberMsg = "এই নাম্বারে অনেকবার OTP পাঠানো হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।";
+  const perHour = await bumpWindowCounter(env, `otpnumh:${mobile}`, settingInt(settings, "otp_limit_per_number_hour", 3), 60);
+  if (!perHour.allowed) return err(numberMsg, 429, { retryAfterSeconds: perHour.retryAfterSeconds });
+  const perDay = await bumpWindowCounter(env, `otpnumd:${mobile}`, settingInt(settings, "otp_limit_per_number_day", 5), 24 * 60);
+  if (!perDay.allowed) return err(numberMsg, 429, { retryAfterSeconds: perDay.retryAfterSeconds });
+  const global = await bumpWindowCounter(env, "otpglobal", settingInt(settings, "otp_limit_global_day", 300), 24 * 60);
+  if (!global.allowed) return err("এই মুহূর্তে OTP পাঠানো সম্ভব হচ্ছে না। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429, { retryAfterSeconds: global.retryAfterSeconds });
+  if (global.remaining === 0) {
+    await logActivity(env.DB, { category: "system", actionText: "সতর্কতা: আজকের সর্বোচ্চ OTP সংখ্যা পূর্ণ হয়েছে। এরপর ২৪ ঘণ্টা পর্যন্ত নতুন OTP যাবে না (এসএমএস সেটিংসে লিমিট বাড়ানো যায়)।" });
+  }
+  return null;
 }
 
 async function checkOtp(env, settings, purpose, mobile, code) {

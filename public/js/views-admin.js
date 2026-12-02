@@ -913,6 +913,23 @@ ViewsAdmin.smsSettings = async function (view) {
   limitCard.appendChild(h("div", { class: "field" }, [h("label", {}, "লিমিট শেষ হলে OTP পেজে যে মেসেজ দেখানো হবে"), overLimitMsgField]));
   content.appendChild(limitCard);
 
+  // ---- OTP send limits (apply to every number, registered or not) ----
+  const otpLimCard = h("div", { class: "card stack" });
+  otpLimCard.appendChild(h("h3", {}, "OTP পাঠানোর লিমিট"));
+  otpLimCard.appendChild(h("p", { class: "small muted" }, "কেউ যেন বারবার OTP চেয়ে কোনো নাম্বারে এসএমএস পাঠাতে বা এসএমএস ব্যালেন্স শেষ করতে না পারে। রেজিস্টার্ড বা নতুন, সব নাম্বারে প্রযোজ্য।"));
+  const otpNum = (key, def) => { const f = h("input", { type: "number", min: "0" }); f.value = s[key] || def; return f; };
+  const otpGapField = otpNum("otp_min_gap_seconds", "60");
+  const otpNumHourField = otpNum("otp_limit_per_number_hour", "3");
+  const otpNumDayField = otpNum("otp_limit_per_number_day", "5");
+  const otpIpHourField = otpNum("otp_limit_per_ip_hour", "10");
+  const otpGlobalDayField = otpNum("otp_limit_global_day", "300");
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "একই নাম্বারে দুইটি OTP এর মাঝে কমপক্ষে (সেকেন্ড)"), otpGapField]));
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি নাম্বারে সর্বোচ্চ OTP (প্রতি ঘণ্টা)"), otpNumHourField]));
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি নাম্বারে সর্বোচ্চ OTP (২৪ ঘণ্টায়)"), otpNumDayField]));
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "একই ইন্টারনেট সংযোগ (IP) থেকে সর্বোচ্চ OTP অনুরোধ (প্রতি ঘণ্টা)"), otpIpHourField]));
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "পুরো সাইটে সর্বোচ্চ OTP (২৪ ঘণ্টায়)"), otpGlobalDayField, h("div", { class: "field-hint" }, "এটি পূর্ণ হলে এক্টিভিটি লগে সতর্কতা দেখাবে এবং ২৪ ঘণ্টা পর্যন্ত নতুন OTP যাবে না।")]));
+  content.appendChild(otpLimCard);
+
   // ---- reminders to OFF donors ----
   const remCard = h("div", { class: "card stack" });
   remCard.appendChild(h("h3", {}, "OFF ডোনারদের রিমাইন্ডার"));
@@ -1011,6 +1028,8 @@ ViewsAdmin.smsSettings = async function (view) {
       greensms_api_key: apiKeyField.value, manual_otp: manualOtp.value, otp_test_mode: testModeCb.checked,
       sms_daily_limit_user_initiated: userLimitField.value, sms_daily_limit_system: systemLimitField.value,
       sms_over_limit_otp_message: overLimitMsgField.value,
+      otp_min_gap_seconds: otpGapField.value, otp_limit_per_number_hour: otpNumHourField.value, otp_limit_per_number_day: otpNumDayField.value,
+      otp_limit_per_ip_hour: otpIpHourField.value, otp_limit_global_day: otpGlobalDayField.value,
       eligibility_reopen_delay_days: remDelay.value, eligibility_reopen_repeat_days: remRepeat.value,
       eligibility_reminder_max: remMax.value, sms_batch_per_run: remBatch.value,
       sms_stop_notice_threshold: stopThreshold.value,

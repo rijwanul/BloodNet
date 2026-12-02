@@ -472,7 +472,11 @@ export async function handleSmsSettingsGet(request, env) {
     sms_batch_per_run: settings.sms_batch_per_run || "4",
     sms_daily_limit_user_initiated: settings.sms_daily_limit_user_initiated || "3",
     sms_daily_limit_system: settings.sms_daily_limit_system || "3",
-    sms_over_limit_otp_message: settings.sms_over_limit_otp_message || "আপনার দৈনিক এসএমএস লিমিট শেষ হয়েছে। 01883-600680 নাম্বারে কল করুন",
+    sms_over_limit_otp_message: settings.sms_over_limit_otp_message || "আপনার দৈনিক এসএমএস লিমিট শেষ হয়েছে। 01883-600680 নাম্বারে কল করুন",    otp_min_gap_seconds: settings.otp_min_gap_seconds || "60",
+    otp_limit_per_number_hour: settings.otp_limit_per_number_hour || "3",
+    otp_limit_per_number_day: settings.otp_limit_per_number_day || "5",
+    otp_limit_per_ip_hour: settings.otp_limit_per_ip_hour || "10",
+    otp_limit_global_day: settings.otp_limit_global_day || "300",
   });
 }
 
@@ -505,6 +509,9 @@ export async function handleSmsSettingsUpdate(request, env) {
   if (body.sms_batch_per_run !== undefined) patch.sms_batch_per_run = String(Math.min(30, Math.max(1, parseInt(body.sms_batch_per_run, 10) || 4)));
   if (body.sms_daily_limit_user_initiated !== undefined) patch.sms_daily_limit_user_initiated = String(Math.max(0, parseInt(body.sms_daily_limit_user_initiated, 10) || 0));
   if (body.sms_daily_limit_system !== undefined) patch.sms_daily_limit_system = String(Math.max(0, parseInt(body.sms_daily_limit_system, 10) || 0));
+  for (const k of ["otp_min_gap_seconds", "otp_limit_per_number_hour", "otp_limit_per_number_day", "otp_limit_per_ip_hour", "otp_limit_global_day"]) {
+    if (body[k] !== undefined && String(body[k]).trim() !== "") patch[k] = String(Math.max(0, parseInt(body[k], 10) || 0));
+  }
   await setSettings(env.DB, patch);
   await logActivity(env.DB, { actorUser: admin, category: "settings", actionText: "এসএমএস সেটিংস আপডেট করেছেন" });
   return ok({ updated: true });
