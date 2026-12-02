@@ -943,11 +943,21 @@ ViewsAdmin.smsSettings = async function (view) {
   const otpIpHourField = otpNum("otp_limit_per_ip_hour", "20");
   const otpGlobalDayField = otpNum("otp_limit_global_day", "300");
   otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "একই নাম্বারে দুইটি OTP এর মাঝে কমপক্ষে (সেকেন্ড)"), otpGapField]));
-  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি নাম্বারে সর্বোচ্চ OTP (প্রতি ঘণ্টা)"), otpNumHourField]));
-  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি নাম্বারে সর্বোচ্চ OTP (২৪ ঘণ্টায়)"), otpNumDayField]));
+  // These caps have no "off" value: 0 means no OTP is sent at all, so warn
+  // as soon as 0 is typed.
+  const zeroBlocksNotice = (field, text) => {
+    const note = h("div", { class: "field-error small", style: "display:none" }, text);
+    const check = () => { note.style.display = String(field.value).trim() === "0" ? "block" : "none"; };
+    field.addEventListener("input", check);
+    check();
+    return note;
+  };
+  const perNumberZeroText = "সতর্কতা: ০ দিলে কোনো নাম্বারেই OTP যাবে না, ফলে কেউ রেজিস্টার বা পাসওয়ার্ড রিসেট করতে পারবে না।";
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি নাম্বারে সর্বোচ্চ OTP (প্রতি ঘণ্টা)"), otpNumHourField, zeroBlocksNotice(otpNumHourField, perNumberZeroText)]));
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি নাম্বারে সর্বোচ্চ OTP (২৪ ঘণ্টায়)"), otpNumDayField, zeroBlocksNotice(otpNumDayField, perNumberZeroText)]));
   otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "একই ইন্টারনেট সংযোগ (IP) থেকে নতুন নাম্বারে সর্বোচ্চ OTP (প্রতি ঘণ্টা)"), otpIpHourField,
     h("div", { class: "field-hint" }, "শুধু রেজিস্ট্রেশন ও নাম্বার পরিবর্তনের OTP গোনা হয় (পাসওয়ার্ড রিসেট নয়)। মোবাইল ডাটায় অনেকে একই IP ব্যবহার করেন, তাই খুব কম রাখবেন না। ০ দিলে IP লিমিট বন্ধ।")]));
-  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "পুরো সাইটে সর্বোচ্চ OTP (২৪ ঘণ্টায়)"), otpGlobalDayField, h("div", { class: "field-hint" }, "এটি পূর্ণ হলে এক্টিভিটি লগে সতর্কতা দেখাবে এবং ২৪ ঘণ্টা পর্যন্ত নতুন OTP যাবে না।")]));
+  otpLimCard.appendChild(h("div", { class: "field" }, [h("label", {}, "পুরো সাইটে সর্বোচ্চ OTP (২৪ ঘণ্টায়)"), otpGlobalDayField, h("div", { class: "field-hint" }, "এটি পূর্ণ হলে এক্টিভিটি লগে সতর্কতা দেখাবে এবং ২৪ ঘণ্টা পর্যন্ত নতুন OTP যাবে না।"), zeroBlocksNotice(otpGlobalDayField, "সতর্কতা: ০ দিলে পুরো সাইটে কোনো OTP যাবে না।")]));
   content.appendChild(otpLimCard);
 
   // ---- reminders to OFF donors ----
