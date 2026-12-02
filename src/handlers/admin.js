@@ -929,10 +929,10 @@ export async function handleActivityLog(request, env) {
   if (mobiles.size) {
     const list = [...mobiles].slice(0, 90);
     const { results: found } = await env.DB
-      .prepare(`SELECT mobile, username_display FROM users WHERE deleted = 0 AND username_display IS NOT NULL AND mobile IN (${list.map(() => "?").join(",")})`)
+      .prepare(`SELECT id, mobile, username_display FROM users WHERE deleted = 0 AND mobile IN (${list.map(() => "?").join(",")})`)
       .bind(...list)
       .all();
-    for (const u of found) mentions[u.mobile] = u.username_display;
+    for (const u of found) mentions[u.mobile] = { id: u.id, username: u.username_display || null };
   }
 
   let countQuery = "SELECT COUNT(*) as c FROM activity_log WHERE 1=1";
@@ -952,7 +952,7 @@ export async function handleActivityLog(request, env) {
   const byMobile = {};
   if (labelMobiles.length) {
     const { results: found } = await env.DB
-      .prepare(`SELECT mobile, name, username_display FROM users WHERE deleted = 0 AND mobile IN (${labelMobiles.map(() => "?").join(",")})`)
+      .prepare(`SELECT id, mobile, name, username_display FROM users WHERE deleted = 0 AND mobile IN (${labelMobiles.map(() => "?").join(",")})`)
       .bind(...labelMobiles)
       .all();
     for (const u of found) byMobile[u.mobile] = u;
@@ -964,17 +964,30 @@ export async function handleActivityLog(request, env) {
   };
   const entries = results.map((r) => {
     const { actor_name, actor_mobile, ...rest } = r; // the full number never leaves the server
-    if (r.actor_deleted) return { ...rest, actor_label: DELETED_USER_LABEL, actor_username: null };
+    if (r.actor_deleted) return { ...rest, actor_user_id: null, actor_label: DELETED_USER_LABEL, actor_username: null };
     if (r.actor_user_id && actor_mobile) {
       return { ...rest, actor_label: actorLabel(actor_name, r.actor_username, actor_mobile), actor_username: r.actor_username || null };
     }
     if (/^01[3-9]\d{8}$/.test(r.actor_label || "")) {
       const u = byMobile[r.actor_label];
-      return { ...rest, actor_label: actorLabel(u && u.name, u && u.username_display, r.actor_label), actor_username: (u && u.username_display) || null };
+      return { ...rest, actor_user_id: u ? u.id : null, actor_label: actorLabel(u && u.name, u && u.username_display, r.actor_label), actor_username: (u && u.username_display) || null };
     }
     return { ...rest, actor_username: r.actor_username || null };
   });
-  return ok({ entries, mentions, page, perPage, total: countRow.c, totalPages: Math.max(1, Math.ceil(countRow.c / perPage)) });
+  // {{u:ID}} markers written by the app (e.g. call outcomes) become the person's
+  // current name and masked number; resolved with one lookup for the page.
+  const refIds = [...new Set(results.flatMap((r) => [...`${r.action_text || ""} ${r.target_label || ""}`.matchAll(/\{\{u:(\d+)\}\}/g)].map((m) => parseInt(m[1], 10))))].slice(0, 90);
+  const refs = {};
+  if (refIds.length) {
+    const { results: people } = await env.DB
+      .prepare(`SELECT id, name, username_display, mobile, deleted FROM users WHERE id IN (${refIds.map(() => "?").join(",")})`)
+      .bind(...refIds)
+      .all();
+    for (const p of people) {
+      refs[p.id] = p.deleted ? { label: DELETED_USER_LABEL, deleted: true } : { label: actorLabel(p.name, p.username_display, p.mobile), username: p.username_display || null };
+    }
+  }
+  return ok({ entries, mentions, refs, page, perPage, total: countRow.c, totalPages: Math.max(1, Math.ceil(countRow.c / perPage)) });
 }
 
 // Manual purge: deletes ALL activity log rows outright, or only rows older

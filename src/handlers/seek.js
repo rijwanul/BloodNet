@@ -10,7 +10,7 @@ import { sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { addNotification, addCallAlert } from "../lib/notifications.js";
 import { sendTelegramToUser } from "../lib/telegramMessages.js";
 import { wakeExpiredSnoozes, sendPendingWakeSms } from "../lib/scheduled.js";
-import { statusLabel, CANNOT_REASON_LABELS_BN as CANNOT_REASON_LABELS } from "../lib/callLabels.js";
+import { statusLabel, callActionWords, CANNOT_REASON_LABELS_BN as CANNOT_REASON_LABELS } from "../lib/callLabels.js";
 
 // Flips expired pauses back to ON (so searches are correct immediately) and
 // flags those donors for the "ON again" SMS. Returns how many were flipped.
@@ -588,7 +588,7 @@ async function applyCallStatus(env, requester, donorId, callRowId, prev, status,
       logActivity(env.DB, {
         actorUser: requester,
         category: "call",
-        actionText: `${requester.mobile} → ${donor.mobile} কলের ষ্ট্যাটাস দেরিতে দিয়েছেন: ${statusLabel(status, cannotReason)} (শুধু হিস্টোরিতে সংরক্ষিত, ডোনারের উপর প্রভাব নেই)`,
+        actionText: `{{u:${requester.id}}} -> {{u:${donor.id}}} কলের ষ্ট্যাটাস দেরিতে দিয়েছেন: ${statusLabel(status, cannotReason)} (শুধু হিস্টোরিতে সংরক্ষিত, ডোনারের উপর প্রভাব নেই)`,
       }),
     ]);
     return ok({ recorded: true, callId: callRowId, historyOnly: true });
@@ -676,7 +676,8 @@ async function applyCallStatus(env, requester, donorId, callRowId, prev, status,
     logActivity(env.DB, {
       actorUser: requester,
       category: "call",
-      actionText: `${requester.mobile} → ${donor.mobile} কল করেছিলেন। ষ্ট্যাটাস: ${statusLabel(status, cannotReason)}${isCorrection ? " (সংশোধিত)" : ""}`,
+      // {{u:ID}} is replaced by the person's name and masked number (linked) when the log is shown.
+      actionText: `{{u:${requester.id}}} ${callActionWords(status, cannotReason).verb} -> {{u:${donor.id}}}। ${callActionWords(status, cannotReason).tail}${isCorrection ? " (সংশোধিত)" : ""}`,
     }),
   ]);
 

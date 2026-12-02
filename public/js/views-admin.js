@@ -927,27 +927,45 @@ ViewsAdmin.activityLog = async function (view) {
     if (dateFromField.value) params.dateFrom = dateFromField.value;
     if (dateToField.value) params.dateTo = dateToField.value;
     const q = new URLSearchParams(params).toString();
-    const { entries, totalPages, total, mentions } = await API.get(`/api/admin/activity-log?${q}`);
+    const { entries, totalPages, total, mentions, refs } = await API.get(`/api/admin/activity-log?${q}`);
     listArea.innerHTML = "";
     if (!entries.length) { listArea.appendChild(h("p", { class: "muted" }, "কোনো লগ পাওয়া যায়নি")); pagerArea.innerHTML = ""; return; }
 
-    // The person who acted: a link to their profile (not for the system or a
-    // deleted account, which is shown as plain "Deleted User").
-    const actorEl = (e) => (e.actor_username
-      ? h("a", { href: "/" + e.actor_username, "data-link": "" }, e.actor_label || e.actor_username)
+    // A person in the log: opens the "বিস্তারিত" popup for admins who may see it,
+    // otherwise goes to their public profile (plain text when they have none).
+    const canOpen = canViewDetails();
+    const userLink = (uid, label, username) => {
+      if (!(canOpen && uid) && !username) return h("span", {}, label);
+      return h("a", {
+        href: username ? "/" + username : "#",
+        ...(username ? { "data-link": "" } : {}),
+        onclick: (ev) => { if (canOpen && uid) { ev.preventDefault(); ev.stopPropagation(); openUserDetails(uid); } },
+      }, label);
+    };
+    const actorEl = (e) => (e.actor_user_id || e.actor_username
+      ? userLink(e.actor_user_id, e.actor_label || e.actor_username, e.actor_username)
       : h("span", {}, e.actor_label || "সিস্টেম"));
-    // Mobile numbers inside a description link to that account's profile.
+    // {{u:ID}} markers (written by the app) and old-style mobile numbers
+    // inside a description both become links to that person.
     const describe = (text) => {
       const out = [];
       let last = 0;
-      String(text || "").replace(/\b01[3-9]\d{8}\b/g, (m, idx) => {
-        if (!(mentions && mentions[m])) return m;
-        if (idx > last) out.push(text.slice(last, idx));
-        out.push(h("a", { href: "/" + mentions[m], "data-link": "" }, m));
+      const t = String(text || "");
+      t.replace(/\{\{u:(\d+)\}\}|\b01[3-9]\d{8}\b/g, (m, uid, idx) => {
+        let node = null;
+        if (uid) {
+          const r = refs && refs[uid];
+          node = !r ? h("span", {}, "অজানা ইউজার") : r.deleted ? h("span", {}, r.label) : userLink(Number(uid), r.label, r.username);
+        } else if (mentions && mentions[m]) {
+          node = userLink(mentions[m].id, m, mentions[m].username);
+        }
+        if (!node) return m;
+        if (idx > last) out.push(t.slice(last, idx));
+        out.push(node);
         last = idx + m.length;
         return m;
       });
-      if (last < text.length) out.push(text.slice(last));
+      if (last < t.length) out.push(t.slice(last));
       return out;
     };
 

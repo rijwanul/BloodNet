@@ -75,3 +75,13 @@ export function statusLabel(status, cannotReason) {
   }
   return t;
 }
+
+// The wording used in the admin activity log for a call outcome:
+//   skipped    -> "<who> স্কিপ করেছিলেন -> <donor>। কারণ: ..."
+//   not_called -> "<who> কল করেননি -> <donor>। কারণ: ..."
+//   others     -> "<who> কল করেছিলেন -> <donor>। ষ্ট্যাটাস: ..."
+export function callActionWords(status, cannotReason) {
+  if (status === "skipped") return { verb: "স্কিপ করেছিলেন", tail: `কারণ: ${SKIPPED_REASON_LABELS_BN[cannotReason] || cannotReason || "দেওয়া হয়নি"}` };
+  if (status === "not_called") return { verb: "কল করেননি", tail: `কারণ: ${NOT_CALLED_REASON_LABELS_BN[cannotReason] || cannotReason || "দেওয়া হয়নি"}` };
+  return { verb: "কল করেছিলেন", tail: `ষ্ট্যাটাস: ${statusLabel(status, cannotReason)}` };
+}
