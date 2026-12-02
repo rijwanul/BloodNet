@@ -1,4 +1,4 @@
-import { ok, err, readJson, isValidBdMobile, isValidBloodGroup, isValidUsernameSlug, hashPassword, nowIso, getReservedSlugSet, DELETED_USER_LABEL } from "../lib/util.js";
+import { ok, err, readJson, isValidBdMobile, isValidBloodGroup, isValidUsernameSlug, hashPassword, nowIso, getReservedSlugSet, DELETED_USER_LABEL, maskMobile } from "../lib/util.js";
 import { genAndClaimRandomSlug, claimUnregisteredDonorbdSlugs } from "../lib/donorbd.js";
 import { getSettings, setSettings, settingInt } from "../lib/settings.js";
 import { getCurrentUser, bumpSessionVersion } from "../lib/authctx.js";
@@ -903,7 +903,7 @@ export async function handleActivityLog(request, env) {
   const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
   const perPage = 50;
 
-  let query = "SELECT a.*, u.username_display AS actor_username, u.deleted AS actor_deleted FROM activity_log a LEFT JOIN users u ON u.id = a.actor_user_id WHERE 1=1";
+  let query = "SELECT a.*, u.username_display AS actor_username, u.deleted AS actor_deleted, u.name AS actor_name, u.mobile AS actor_mobile FROM activity_log a LEFT JOIN users u ON u.id = a.actor_user_id WHERE 1=1";
   const binds = [];
   if (who) { query += " AND a.actor_label LIKE ?"; binds.push(`%${who}%`); }
   if (category) { query += " AND a.category = ?"; binds.push(category); }
@@ -943,12 +943,37 @@ export async function handleActivityLog(request, env) {
   if (dateTo) { countQuery += " AND created_at < date(?, '+1 day')"; countBinds.push(dateTo); }
   const countRow = await env.DB.prepare(countQuery).bind(...countBinds).first();
 
-  const entries = results.map((r) => ({
-    ...r,
-    // A deleted account is shown as "Deleted User" with no profile link.
-    actor_label: r.actor_deleted ? DELETED_USER_LABEL : r.actor_label,
-    actor_username: r.actor_deleted ? null : (r.actor_username || null),
-  }));
+  // Who acted, shown as "Name (017****299)" - the name, or the username when
+  // there is no name, then the masked number (masked like everywhere else, the
+  // number of visible digits is a site setting). Entries written with only a
+  // number as their label (e.g. a registration) are looked up by that number.
+  const settings = await getSettings(env.DB);
+  const labelMobiles = [...new Set(results.filter((r) => !r.actor_user_id && /^01[3-9]\d{8}$/.test(r.actor_label || "")).map((r) => r.actor_label))].slice(0, 90);
+  const byMobile = {};
+  if (labelMobiles.length) {
+    const { results: found } = await env.DB
+      .prepare(`SELECT mobile, name, username_display FROM users WHERE deleted = 0 AND mobile IN (${labelMobiles.map(() => "?").join(",")})`)
+      .bind(...labelMobiles)
+      .all();
+    for (const u of found) byMobile[u.mobile] = u;
+  }
+  const actorLabel = (name, username, mobile) => {
+    const who = String(name || "").trim() || String(username || "").trim();
+    const masked = mobile ? maskMobile(mobile, settings) : "";
+    return who && masked ? `${who} (${masked})` : who || masked;
+  };
+  const entries = results.map((r) => {
+    const { actor_name, actor_mobile, ...rest } = r; // the full number never leaves the server
+    if (r.actor_deleted) return { ...rest, actor_label: DELETED_USER_LABEL, actor_username: null };
+    if (r.actor_user_id && actor_mobile) {
+      return { ...rest, actor_label: actorLabel(actor_name, r.actor_username, actor_mobile), actor_username: r.actor_username || null };
+    }
+    if (/^01[3-9]\d{8}$/.test(r.actor_label || "")) {
+      const u = byMobile[r.actor_label];
+      return { ...rest, actor_label: actorLabel(u && u.name, u && u.username_display, r.actor_label), actor_username: (u && u.username_display) || null };
+    }
+    return { ...rest, actor_username: r.actor_username || null };
+  });
   return ok({ entries, mentions, page, perPage, total: countRow.c, totalPages: Math.max(1, Math.ceil(countRow.c / perPage)) });
 }
 
