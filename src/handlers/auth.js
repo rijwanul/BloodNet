@@ -13,6 +13,17 @@ export async function handleCheckMobile(request, env) {
   const url = new URL(request.url);
   const mobile = (url.searchParams.get("mobile") || "").trim();
   if (!isValidBdMobile(mobile)) return err("সঠিক মোবাইল নাম্বার দিন");
+  // This answers "does this number have an account?" without login (the
+  // login screen needs it), so it is limited per IP to stop bulk scanning
+  // for registered numbers. Generous because many mobile users share one
+  // carrier IP; 0 = no limit (Site Settings, "লগইন সুরক্ষা").
+  const settings = await getSettings(env.DB);
+  const perIp = settingInt(settings, "check_mobile_limit_ip", 60);
+  if (perIp > 0) {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const r = await bumpWindowCounter(env, `checkmobile:${ip}`, perIp, 60);
+    if (!r.allowed) return err("অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429, { retryAfterSeconds: r.retryAfterSeconds });
+  }
   const existing = await env.DB.prepare("SELECT id FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
   return ok({ exists: !!existing });
 }

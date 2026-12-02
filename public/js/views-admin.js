@@ -1466,6 +1466,9 @@ ViewsAdmin.siteSettings = async function (view) {
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "কত মিনিটের মধ্যে (এবং কত মিনিট বন্ধ থাকবে)"), loginWindow]));
   card.appendChild(h("div", { class: "field" }, [h("label", {}, "একই ইন্টারনেট সংযোগ (IP) থেকে সর্বোচ্চ ভুল পাসওয়ার্ড (প্রতি ঘণ্টা)"), loginIp,
     h("div", { class: "field-hint" }, "মোবাইল ডাটায় অনেকে একই IP ব্যবহার করেন, তাই খুব কম রাখবেন না। ০ দিলে IP লিমিট বন্ধ।")]));
+  const checkMobileIp = h("input", { type: "number", min: "0" }); checkMobileIp.value = s.check_mobile_limit_ip || "60";
+  card.appendChild(h("div", { class: "field" }, [h("label", {}, "একই IP থেকে \"নাম্বারে একাউন্ট আছে কিনা\" যাচাই (প্রতি ঘণ্টা)"), checkMobileIp,
+    h("div", { class: "field-hint" }, "লগইন পেজে নাম্বার দিলে এটি যাচাই হয়। কেউ যেন অনেক নাম্বার যাচাই করে রেজিস্টার্ড নাম্বারের তালিকা বানাতে না পারে। ০ দিলে লিমিট বন্ধ।")]));
 
   const delRow = h("div", { class: "toggle-row" });
   const delCb = h("input", { type: "checkbox" }); delCb.checked = !!s.self_deletion_enabled;
@@ -1589,7 +1592,7 @@ ViewsAdmin.siteSettings = async function (view) {
       eligibility_wait_months: waitMonths.value,
       whatsapp_seek_message: whatsappMsgField.value,
       self_deletion_enabled: delCb.checked, session_days: sessionDays.value,
-      login_fail_limit_account: loginAcct.value, login_fail_window_minutes: loginWindow.value, login_fail_limit_ip: loginIp.value,
+      login_fail_limit_account: loginAcct.value, login_fail_window_minutes: loginWindow.value, login_fail_limit_ip: loginIp.value, check_mobile_limit_ip: checkMobileIp.value,
       show_seek_option: seekCb.checked, show_join_option: joinCb.checked, show_logout_button: logoutCb.checked, profile_share_base_url: shareBaseField.value,
       otp_required_for_number_change: otpCb.checked, call_limit_count: callLimitCount.value, call_limit_minutes: callLimitMinutes.value, seek_daily_reveal_cap: revealCap.value,
       donor_lock_minutes: lockMinutes.value, call_status_timer_seconds: timerSeconds.value, mask_visible_digits: maskDigits.value,
