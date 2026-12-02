@@ -115,7 +115,7 @@ async function renderOtpStep(container, mobile, purpose, onDone, onBack) {
     const res = await API.post("/api/otp/send", { mobile, purpose });
     if (res.overLimitMessage) overLimitMessage = res.overLimitMessage;
     else toast("OTP পাঠানো হয়েছে");
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message); if (e.status === 429) overLimitMessage = e.message; }
 
   const card = h("div", { class: "card stack" });
   const otpField = h("input", { type: "text", inputmode: "numeric", maxlength: "6", placeholder: "৬ সংখ্যার OTP" });
