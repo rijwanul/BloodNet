@@ -1,7 +1,8 @@
-import { ok, err, readJson, isValidBdMobile, nowIso } from "../lib/util.js";
-import { bumpWindowCounter } from "../lib/limits.js";
-import { getSettings, settingBool } from "../lib/settings.js";
-import { getCurrentUser } from "../lib/authctx.js";
+import { ok, err, readJson, isValidBdMobile, nowIso, verifyPassword } from "../lib/util.js";
+import { bumpWindowCounter, peekWindowCounter, resetWindowCounter } from "../lib/limits.js";
+import { applyMobileChange } from "../lib/mobilechange.js";
+import { getSettings, settingBool, settingInt } from "../lib/settings.js";
+import { getCurrentUser, createSessionCookie } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
 import { checkOtp } from "./auth.js";
 import { sendTelegramToUser } from "../lib/telegramMessages.js";
@@ -142,8 +143,25 @@ export async function handleDonorChangeMobile(request, env) {
   const otp = body.otp || "";
   if (!isValidBdMobile(newMobile)) return err("সঠিক মোবাইল নাম্বার দিন");
 
+  // The current password is always required (also when the OTP is switched
+  // off), so a stolen session alone cannot move the account to another
+  // phone. Checked first, so a wrong password reveals nothing about the new
+  // number and does not use up the OTP. Wrong passwords are limited like at
+  // login: 5 per hour per user.
+  const failKey = `changemobilefail:${user.id}`;
+  const blocked = await peekWindowCounter(env, failKey, 5);
+  if (blocked.blocked) {
+    const minutes = Math.max(1, Math.ceil(blocked.retryAfterSeconds / 60));
+    return err(`অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। ${minutes} মিনিট পর আবার চেষ্টা করুন।`, 429, { retryAfterSeconds: blocked.retryAfterSeconds });
+  }
+  if (!(await verifyPassword(String(body.password || ""), user.password_hash))) {
+    await bumpWindowCounter(env, failKey, 5, 60);
+    return err("বর্তমান পাসওয়ার্ড সঠিক নয়");
+  }
+
   const exists = await env.DB.prepare("SELECT id FROM users WHERE mobile = ? AND id != ? AND deleted = 0").bind(newMobile, user.id).first();
   if (exists) return err("এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে");
+  if (newMobile === user.mobile) return err("এটি আপনার বর্তমান নাম্বার");
 
   const settings = await getSettings(env.DB);
   const otpRequired = settingBool(settings, "otp_required_for_number_change", true);
@@ -152,9 +170,13 @@ export async function handleDonorChangeMobile(request, env) {
     if (result !== "ok") return err("OTP সঠিক নয় অথবা মেয়াদ উত্তীর্ণ");
   }
 
-  await env.DB.prepare("UPDATE users SET mobile = ?, updated_at = ? WHERE id = ?").bind(newMobile, nowIso(), user.id).run();
+  await resetWindowCounter(env, failKey);
+  // Ends all other sessions, keeps this one (fresh cookie), tells the old number.
+  const { newVersion } = await applyMobileChange(env, settings, user, newMobile, { kind: "self" });
+  const headers = {};
+  if (newVersion !== null) headers["Set-Cookie"] = await createSessionCookie(user.id, request, env, settingInt(settings, "session_days", 90), newVersion);
   await logActivity(env.DB, { actorUser: user, category: "account", actionText: `মোবাইল নাম্বার পরিবর্তন করেছেন` });
-  return ok({ mobile: newMobile });
+  return ok({ mobile: newMobile }, { headers });
 }
 
 export async function handleDonorChangeLocation(request, env) {

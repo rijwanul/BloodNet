@@ -454,9 +454,12 @@ async function renderUserEditForm(area, u, onDone) {
   const meUser = (typeof APP !== "undefined" && APP.user) || {};
   const adminLockedForMe = !!u.is_admin && meUser.id !== u.id && !meUser.isRootAdmin;
   const mobileField = h("input", { type: "text" }); mobileField.value = u.mobile;
-  if (adminLockedForMe) mobileField.readOnly = true;
+  const editingSelf = meUser.id === u.id;
+  if (adminLockedForMe || editingSelf) mobileField.readOnly = true;
   body.appendChild(h("div", { class: "field" }, [h("label", {}, "মোবাইল"), mobileField,
-    adminLockedForMe ? h("div", { class: "field-hint" }, "অন্য এডমিনের মোবাইল নাম্বার ও পাসওয়ার্ড শুধু রুট এডমিন পরিবর্তন করতে পারবেন।") : null]));
+    adminLockedForMe ? h("div", { class: "field-hint" }, "অন্য এডমিনের মোবাইল নাম্বার ও পাসওয়ার্ড শুধু রুট এডমিন পরিবর্তন করতে পারবেন।")
+      : editingSelf ? h("div", { class: "field-hint" }, "নিজের মোবাইল নাম্বার প্রোফাইল পেজ থেকে পরিবর্তন করুন (পাসওয়ার্ড লাগবে)।")
+      : null]));
 
   const usernameField = h("input", { type: "text" }); usernameField.value = u.username_display || "";
   body.appendChild(h("div", { class: "field" }, [h("label", {}, "ইউজারনেইম"), usernameField]));
@@ -1040,6 +1043,7 @@ ViewsAdmin.smsSettings = async function (view) {
     ["sms_eligibility_reopened", "ON করার রিমাইন্ডার (স্থগিত শেষ হয়ে ON হলে, এবং শেষ তারিখ জানা OFF ডোনারদের রিমাইন্ডার)"],
     ["sms_eligibility_unknown_date", "রক্তদানের তারিখ জানা নেই এমন OFF ডোনারদের রিমাইন্ডার"],
     ["sms_stop_notice", "সকল এসএমএস বন্ধ করার নোটিশ (লিংক সহ)"],
+    ["sms_mobile_changed", "মোবাইল নাম্বার পরিবর্তনের নোটিশ (পুরনো নাম্বারে যায়, বন্ধ করা যায় না)"],
   ];
   const varsHint = "ভ্যারিয়েবল (সব মেসেজে ব্যবহার করা যায়): " + SMS_VARIABLES.map(([name]) => "{" + name + "}").join(", ");
   const fields = {};
