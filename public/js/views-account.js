@@ -1501,8 +1501,9 @@ ViewsAccount.stopSms = async function (view) {
 ViewsAccount.settings = async function (view) {
   moreSubpageHeader(view, "সেটিংস");
 
-  if (APP.user.mustChangePassword) {
-    view.appendChild(h("div", { class: "banner banner-error" }, "প্রথমবার লগইন করেছেন - অনুগ্রহ করে পাসওয়ার্ড পরিবর্তন করুন।"));
+  const mustChange = !!APP.user.mustChangePassword;
+  if (mustChange) {
+    view.appendChild(h("div", { class: "banner banner-error" }, "আপনাকে একটি অস্থায়ী পাসওয়ার্ড দেওয়া হয়েছে। চালিয়ে যেতে নিচে আপনার বর্তমান (অস্থায়ী) পাসওয়ার্ড এবং নিজের পছন্দের নতুন পাসওয়ার্ড দিন।"));
   }
 
   const pwCard = h("div", { class: "card stack" });
@@ -1531,6 +1532,15 @@ ViewsAccount.settings = async function (view) {
     } catch (e) { toast(e.message); }
   };
   view.appendChild(pwCard);
+
+  // Nothing else until the new password is set; logging out stays possible.
+  if (mustChange) {
+    const outBtn = h("button", { class: "btn btn-outline" }, [icon("log-out", "small"), "লগআউট"]);
+    outBtn.onclick = () => window.doLogout();
+    view.appendChild(h("div", { class: "stack" }, outBtn));
+    refreshIcons();
+    return;
+  }
 
   const mobCard = h("div", { class: "card stack" });
   mobCard.appendChild(h("h3", {}, "মোবাইল নাম্বার পরিবর্তন"));

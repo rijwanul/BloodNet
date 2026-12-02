@@ -265,6 +265,14 @@ async function route() {
   view.classList.remove("view--wide"); // only the seek list view widens it (SeekList.start)
   const path = location.pathname.replace(/\/+$/, "") || "/";
 
+  // While a new password is required (admin-set or reset password, or the
+  // "change on first login" tick), the only page is Settings, on every
+  // navigation - also right after logging in without a page reload.
+  if (APP.user && APP.user.mustChangePassword && path !== "/settings") {
+    toast("নিরাপত্তার জন্য এখন নিজের নতুন পাসওয়ার্ড দিন");
+    return navigate("/settings");
+  }
+
   // Gate donor-only / admin-only routes.
   if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/settings/mobile", "/more", "/notifications", "/sms-preferences", "/telegram", "/resources/add", "/resources/edit", "/resources/mine", "/developers"].includes(path) && !APP.user) {
     return navigate("/login");
@@ -326,10 +334,6 @@ async function boot() {
   applyBranding();
   renderTopbar();
 
-  if (APP.user && APP.user.mustChangePassword && location.pathname !== "/settings") {
-    toast("প্রথমবার লগইনে পাসওয়ার্ড পরিবর্তন করুন");
-    return navigate("/settings");
-  }
   await route();
 }
 

@@ -360,9 +360,11 @@ ViewsAdmin.users = async function (view) {
 function renderBulkResetPasswordModal(ids, onDone) {
   const pwWrap = passwordField("খালি রাখলে স্বয়ংক্রিয় পাসওয়ার্ড তৈরি হবে");
   const pwField = pwWrap.querySelector("input");
+  const mustChangeCb = h("input", { type: "checkbox" }); mustChangeCb.checked = true;
   const body = h("div", { class: "stack" }, [
     h("p", { class: "small muted" }, `${ids.length} জন ইউজারের পাসওয়ার্ড রিসেট হবে। একাউন্ট হোল্ডারদের এসএমএস দিয়ে জানানো হবে।`),
     h("div", { class: "field" }, [h("label", {}, "নতুন পাসওয়ার্ড (ঐচ্ছিক)"), pwWrap]),
+    h("div", { class: "checkbox-row" }, [mustChangeCb, h("span", { class: "lbl" }, "পরের লগইনে নিজের পাসওয়ার্ড দিতে বাধ্য করুন (সুপারিশকৃত)")]),
   ]);
   const confirmBtn = h("button", { class: "btn btn-primary" }, [icon("rotate-ccw", "small"), "রিসেট করুন"]);
   const cancelBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বাতিল"]);
@@ -371,7 +373,7 @@ function renderBulkResetPasswordModal(ids, onDone) {
   confirmBtn.onclick = async () => {
     confirmBtn.disabled = true;
     try {
-      const res = await API.post("/api/admin/users/bulk", { ids, action: "reset_password", newPassword: pwField.value.trim() || undefined });
+      const res = await API.post("/api/admin/users/bulk", { ids, action: "reset_password", newPassword: pwField.value.trim() || undefined, requireChangeOnLogin: mustChangeCb.checked });
       closeModal();
       // People who turned SMS off do not get the new password by SMS.
       const smsOffNote = (res.smsOffCount > 0 ? ` সতর্কতা: ${res.smsOffCount} জন ইউজার এসএমএস বন্ধ রেখেছেন, তাঁরা নতুন পাসওয়ার্ড এসএমএসে পাবেন না। অন্যভাবে জানিয়ে দিন।` : "")
