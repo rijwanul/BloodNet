@@ -31,7 +31,7 @@ export async function handleOtpSend(request, env) {
   const ipLimit = await bumpWindowCounter(env, `otpip:${ip}`, settingInt(settings, "otp_limit_per_ip_hour", 10), 60);
   if (!ipLimit.allowed) return err("অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429, { retryAfterSeconds: ipLimit.retryAfterSeconds });
 
-  const existing = await env.DB.prepare("SELECT id FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
+  const existing = await env.DB.prepare("SELECT id, is_admin, is_root_admin FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
   if (purpose === "register" && existing) return err("এই মোবাইল নাম্বারে ইতিমধ্যে একাউন্ট আছে");
   if (purpose === "change_mobile" && existing) return err("এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে");
   if (purpose === "reset" && !existing) {
@@ -43,11 +43,15 @@ export async function handleOtpSend(request, env) {
   if (limited) return limited;
 
   const code = genOtp();
-  const manual = (settings.manual_otp || "").trim();
+  // Admin accounts (root included) always get a real OTP by SMS: the manual
+  // OTP and test mode never apply to them, so those settings cannot be used
+  // to reset an admin's password.
+  const otpSettings = isAdminRow(existing) ? { ...settings, manual_otp: "", otp_test_mode: "0" } : settings;
+  const manual = (otpSettings.manual_otp || "").trim();
   if (!manual) {
     await storeOtp(env, purpose, mobile, code);
   }
-  const result = await dispatchOtp(env.DB, settings, mobile, code);
+  const result = await dispatchOtp(env.DB, otpSettings, mobile, code);
   if (result.overLimit) {
     // Still reports sent:true (OTP flow continues to the code-entry step
     // even though nothing was actually delivered) but includes the
@@ -82,8 +86,17 @@ async function checkOtpSendLimits(env, settings, mobile) {
 }
 
 async function checkOtp(env, settings, purpose, mobile, code) {
-  const manual = (settings.manual_otp || "").trim();
+  let manual = (settings.manual_otp || "").trim();
+  if (manual) {
+    // Never for an admin account (see handleOtpSend).
+    const row = await env.DB.prepare("SELECT is_admin, is_root_admin FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
+    if (isAdminRow(row)) manual = "";
+  }
   return verifyOtp(env, purpose, mobile, code, manual || null);
+}
+
+function isAdminRow(row) {
+  return !!(row && (row.is_admin || row.is_root_admin));
 }
 
 export async function handleRegister(request, env) {
