@@ -732,3 +732,6 @@ body[data-footer] #app { flex: 1 0 auto; min-height: 0; padding-bottom: 0; }
 .dt-item { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; overflow-wrap: anywhere; }
 .dt-item:last-child { border-bottom: none; }
 .dt .small.muted { overflow-wrap: anywhere; }
+.dt-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dt-inline input[type=date] { width: auto; flex: 1 1 150px; min-width: 0; }
+.user-actions__danger { color: var(--primary); }

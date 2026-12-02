@@ -1,0 +1,2 @@
+ALTER TABLE users ADD COLUMN prev_password_hash TEXT DEFAULT NULL;
+ALTER TABLE users ADD COLUMN prev_password_at TEXT DEFAULT NULL;
