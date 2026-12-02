@@ -4,10 +4,13 @@ import { getCookie } from "./util.js";
 const COOKIE_NAME = "bn2_session";
 const DEFAULT_SESSION_DAYS = 90;
 
-export async function createSessionCookie(userId, request, env, sessionDays) {
+// sessionVersion is the user's users.session_version when the session is
+// created. Raising that column (bumpSessionVersion) ends every session made
+// before it, e.g. after a password change or reset.
+export async function createSessionCookie(userId, request, env, sessionDays, sessionVersion = 0) {
   const days = Number.isFinite(sessionDays) && sessionDays > 0 ? sessionDays : DEFAULT_SESSION_DAYS;
   const seconds = days * 24 * 60 * 60;
-  const token = await signJwt({ uid: userId }, env.JWT_SECRET, seconds);
+  const token = await signJwt({ uid: userId, sv: sessionVersion || 0 }, env.JWT_SECRET, seconds);
   const secure = isHttps(request) ? " Secure;" : "";
   return `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${seconds}; HttpOnly;${secure} SameSite=Lax`;
 }
@@ -39,7 +42,28 @@ export async function getCurrentUser(request, env) {
   const user = await env.DB.prepare("SELECT * FROM users WHERE id = ? AND deleted = 0").bind(payload.uid).first();
   if (!user) return null;
   if (user.disabled) return null;
+  // Tokens from before session versions existed carry no sv (= 0), and an
+  // un-migrated users table has no column (= 0), so both keep working.
+  if ((payload.sv || 0) !== (user.session_version || 0)) return null;
   return user;
+}
+
+// Ends every existing session of these users (their tokens no longer match).
+// Returns the new version for a single user, or null if the column does not
+// exist yet (migration not run) - then nothing changes.
+export async function bumpSessionVersion(env, userIds) {
+  const ids = [].concat(userIds).filter((n) => Number.isInteger(n));
+  if (!ids.length) return null;
+  try {
+    const { results } = await env.DB
+      .prepare(`UPDATE users SET session_version = COALESCE(session_version, 0) + 1 WHERE id IN (${ids.map(() => "?").join(",")}) RETURNING session_version`)
+      .bind(...ids)
+      .all();
+    return ids.length === 1 && results[0] ? results[0].session_version : null;
+  } catch (e) {
+    if (/no such column/i.test(String((e && e.message) || e))) return null;
+    throw e;
+  }
 }
 
 export function publicUserFields(u) {

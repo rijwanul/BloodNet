@@ -2,7 +2,7 @@ import { ok, err, readJson, isValidBdMobile, genOtp, hashPassword, verifyPasswor
 import { getSettings, settingInt } from "../lib/settings.js";
 import { storeOtp, verifyOtp, bumpWindowCounter, peekWindowCounter, resetWindowCounter } from "../lib/limits.js";
 import { dispatchOtp, sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
-import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields } from "../lib/authctx.js";
+import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields, bumpSessionVersion } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
 import { sendTelegramToUser } from "../lib/telegramMessages.js";
 import { genAndClaimRandomSlug } from "../lib/donorbd.js";
@@ -174,7 +174,7 @@ export async function handleLogin(request, env) {
   if (!validPw) return failed("মোবাইল নাম্বার অথবা পাসওয়ার্ড সঠিক নয়");
   await resetWindowCounter(env, acctKey);
 
-  const cookie = await createSessionCookie(user.id, request, env, settingInt(settings, "session_days", 90));
+  const cookie = await createSessionCookie(user.id, request, env, settingInt(settings, "session_days", 90), user.session_version || 0);
   await logActivity(env.DB, { actorUser: user, category: "account", actionText: "লগইন করেছেন" });
   return ok({ user: publicUserFields(user) }, { headers: { "Set-Cookie": cookie } });
 }
@@ -228,6 +228,9 @@ export async function handleForgotPasswordReset(request, env) {
   await env.DB.prepare("UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?")
     .bind(passwordHash, nowIso(), user.id)
     .run();
+  // A reset means the old password may be known to someone else: end every
+  // session (the reset page logs in again right after this).
+  await bumpSessionVersion(env, user.id);
   await logActivity(env.DB, { actorUser: user, category: "account", actionText: "পাসওয়ার্ড রিসেট করেছেন (ভুলে যাওয়া পাসওয়ার্ড)" });
   await sendTelegramToUser(env, settings, user, "password_changed");
   return ok({ reset: true });
@@ -246,9 +249,17 @@ export async function handleChangePassword(request, env) {
   await env.DB.prepare("UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?")
     .bind(passwordHash, nowIso(), user.id)
     .run();
+  // Log out every other session, but keep this one: it gets a fresh cookie
+  // with the new session version.
+  const settings = await getSettings(env.DB);
+  const newVersion = await bumpSessionVersion(env, user.id);
+  const headers = {};
+  if (newVersion !== null) {
+    headers["Set-Cookie"] = await createSessionCookie(user.id, request, env, settingInt(settings, "session_days", 90), newVersion);
+  }
   await logActivity(env.DB, { actorUser: user, category: "account", actionText: "পাসওয়ার্ড পরিবর্তন করেছেন" });
-  await sendTelegramToUser(env, await getSettings(env.DB), user, "password_changed");
-  return ok({ changed: true });
+  await sendTelegramToUser(env, settings, user, "password_changed");
+  return ok({ changed: true }, { headers });
 }
 
 export async function handleLogout(request, env) {

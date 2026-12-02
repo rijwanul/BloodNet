@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS users (
   wake_sms_pending       INTEGER NOT NULL DEFAULT 0,          -- 1 = a pause ended by itself and the "ON again" SMS is still to be sent (claimed atomically before sending)
   date_chip_dismissed_at TEXT DEFAULT NULL,                   -- when the home-page "last donation date" chip was dismissed (hidden for 30 days)
   date_chip_dismissed_date TEXT DEFAULT NULL,                 -- the last_donation_date value at dismissal ('' = unknown); a different date shows the chip again
+  session_version        INTEGER NOT NULL DEFAULT 0,          -- stored in the session cookie; raising it ends older sessions (password change/reset)
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );
