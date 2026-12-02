@@ -1,7 +1,7 @@
 import { ok, err, readJson, isValidBdMobile, isValidBloodGroup, isValidUsernameSlug, hashPassword, nowIso, getReservedSlugSet, DELETED_USER_LABEL } from "../lib/util.js";
 import { genAndClaimRandomSlug, claimUnregisteredDonorbdSlugs } from "../lib/donorbd.js";
 import { getSettings, setSettings, settingInt } from "../lib/settings.js";
-import { getCurrentUser } from "../lib/authctx.js";
+import { getCurrentUser, bumpSessionVersion } from "../lib/authctx.js";
 import { hasPermission, isAnyAdmin, PERMISSIONS } from "../lib/permissions.js";
 import { logActivity } from "../lib/activity.js";
 import { getMe, setWebhook, deleteWebhook, deleteMessage } from "../lib/telegramApi.js";
@@ -366,6 +366,8 @@ export async function handleUserBulkAction(request, env) {
     const settings = await getSettings(env.DB);
     const { sendNotificationSmsBatch, fillTemplate, smsVarsFromRow } = await import("../lib/sms.js");
     const { results: targets } = await env.DB.prepare(`SELECT id, mobile, name, message_prefs, is_donor, eligibility_status, telegram_chat_id, telegram_bot_id FROM users WHERE id IN (${placeholders}) AND is_root_admin = 0`).bind(...ids).all();
+    // Sessions made with the old password end (root is never in targets).
+    await bumpSessionVersion(env, targets.map((t) => t.id));
     // People who switched off this SMS never get the new password by SMS, so
     // the admin is told how many to pass it to another way.
     const { smsBlockedByUser } = await import("../lib/msgprefs.js");
