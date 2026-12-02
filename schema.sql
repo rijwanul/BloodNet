@@ -257,6 +257,26 @@ CREATE TABLE IF NOT EXISTS sms_daily_record_history (
 CREATE INDEX IF NOT EXISTS idx_sms_daily_record_history_reset ON sms_daily_record_history(reset_at DESC);
 
 -- ============================================================
+-- Rate-limit counters and OTP codes (src/lib/limits.js). Kept in D1, not
+-- KV: the Free plan allows only 1,000 KV writes a day. expires_at is epoch
+-- milliseconds; the cron deletes expired rows.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_expires ON rate_limits(expires_at);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  key TEXT PRIMARY KEY,
+  code TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_otp_codes_expires ON otp_codes(expires_at);
+
+-- ============================================================
 -- STAT COUNTERS (daily event counts for the admin dashboard)
 -- Used by the seek list view (তালিকা ভিউ): list page views, successful
 -- calls, taps on a donor that turned out to be unavailable, etc. One row per

@@ -17,6 +17,7 @@ import { handleApiV1 } from "./handlers/apiv1.js";
 import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
 import { runActivityLogAutoPurge, runSmsDailyReset, runEligibilitySweeps } from "./lib/scheduled.js";
+import { purgeExpiredLimits } from "./lib/limits.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -61,6 +62,7 @@ export default {
     ctx.waitUntil(runActivityLogAutoPurge(env));
     ctx.waitUntil(runSmsDailyReset(env));
     ctx.waitUntil(runEligibilitySweeps(env));
+    ctx.waitUntil(purgeExpiredLimits(env));
   },
 };
 

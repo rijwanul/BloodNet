@@ -7,7 +7,7 @@ import { hasPermission, isAnyAdmin } from "../lib/permissions.js";
 import { logActivity } from "../lib/activity.js";
 import { addNotification } from "../lib/notifications.js";
 import { uploadToImgbb } from "../lib/imgbb.js";
-import { bumpWindowCounter } from "../lib/kvstore.js";
+import { bumpWindowCounter } from "../lib/limits.js";
 import {
   DIVISIONS, SORT_MODES, PAGE_SIZE, orderByFor, resourceSettings, isNewResource,
   cleanResourceFields, isHttpUrl,
@@ -512,7 +512,7 @@ export async function handleImageUpload(request, env) {
   const b64 = String(body.imageBase64 || "");
   if (!b64) return err("ছবি পাওয়া যায়নি");
   if (b64.length > 2_500_000) return err("ছবিটি অনেক বড়");
-  const limit = await bumpWindowCounter(env.KV, `imgupload:${user.id}`, 20, 60);
+  const limit = await bumpWindowCounter(env, `imgupload:${user.id}`, 20, 60);
   if (!limit.allowed) return err("অনেকগুলো ছবি আপলোড হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429);
   const settings = await getSettings(env.DB);
   try {
