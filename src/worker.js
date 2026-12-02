@@ -20,9 +20,21 @@ import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
 import { runActivityLogAutoPurge, runSmsDailyReset, runEligibilitySweeps } from "./lib/scheduled.js";
 import { purgeExpiredLimits } from "./lib/limits.js";
+import { withSecurityHeaders } from "./lib/security-headers.js";
 
 export default {
   async fetch(request, env, ctx) {
+    const response = await handleFetch(request, env, ctx);
+    return withSecurityHeaders(response, new URL(request.url).pathname);
+  },
+
+  // Runs on the cron schedule declared in wrangler.toml (see below).
+  async scheduled(controller, env, ctx) {
+    return runScheduled(controller, env, ctx);
+  },
+};
+
+async function handleFetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
       const path = url.pathname;
@@ -54,19 +66,18 @@ export default {
     } catch (e) {
       return err(`সার্ভার সমস্যা: ${String(e && e.message ? e.message : e)}`, 500);
     }
-  },
+}
 
-  // Runs on the cron schedule declared in wrangler.toml. Checks for donors
+// Runs on the cron schedule declared in wrangler.toml. Checks for donors
   // who said "can_donate" on a call, still haven't logged/declined a
   // donation 48h later, and haven't already been reminded - then sends the
   // configurable reminder SMS (see lib/scheduled.js).
-  async scheduled(controller, env, ctx) {
+async function runScheduled(controller, env, ctx) {
     ctx.waitUntil(runActivityLogAutoPurge(env));
     ctx.waitUntil(runSmsDailyReset(env));
     ctx.waitUntil(runEligibilitySweeps(env));
     ctx.waitUntil(purgeExpiredLimits(env));
-  },
-};
+}
 
 // Rewrites <title>, the favicon <link>, and the Open Graph/Twitter meta
 // tags directly in the served index.html shell for the requesting
