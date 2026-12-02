@@ -25,11 +25,17 @@ export async function handleOtpSend(request, env) {
   if (!OTP_PURPOSES.includes(purpose)) return err("Invalid OTP purpose");
 
   const settings = await getSettings(env.DB);
-  // Per-IP limit first, for every request (also slows down checking which
-  // numbers have an account).
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const ipLimit = await bumpWindowCounter(env, `otpip:${ip}`, settingInt(settings, "otp_limit_per_ip_hour", 10), 60);
-  if (!ipLimit.allowed) return err("অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429, { retryAfterSeconds: ipLimit.retryAfterSeconds });
+  // Per-IP limit, only for NEW numbers (register / change mobile): that is
+  // how SMS is pumped to random numbers. Password-reset OTPs go only to
+  // registered numbers, which have their own per-number and daily caps, so
+  // they don't use it - many real users share one mobile-carrier IP.
+  // 0 = no IP limit.
+  const ipHourLimit = settingInt(settings, "otp_limit_per_ip_hour", 20);
+  if ((purpose === "register" || purpose === "change_mobile") && ipHourLimit > 0) {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const ipLimit = await bumpWindowCounter(env, `otpip:${ip}`, ipHourLimit, 60);
+    if (!ipLimit.allowed) return err("অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429, { retryAfterSeconds: ipLimit.retryAfterSeconds });
+  }
 
   const existing = await env.DB.prepare("SELECT id, is_admin, is_root_admin FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
   if (purpose === "register" && existing) return err("এই মোবাইল নাম্বারে ইতিমধ্যে একাউন্ট আছে");
@@ -145,23 +151,29 @@ export async function handleLogin(request, env) {
   if (!isValidBdMobile(mobile)) return err("সঠিক মোবাইল নাম্বার দিন");
 
   // Wrong-password limits: per number (default 5 in 15 minutes) and per IP
-  // (default 20 in an hour). Only failures are counted, so a normal login
+  // (default 50 in an hour, 0 = off; generous because many mobile users
+  // share one carrier IP). Set in admin Site Settings. Only failures are counted, so a normal login
   // costs no extra write; a blocked attempt costs one read.
   const settings = await getSettings(env.DB);
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const acctKey = `loginfail:${mobile}`;
   const ipKey = `loginfailip:${ip}`;
-  const acctLimit = settingInt(settings, "login_fail_limit_account", 5);
-  const acctWindow = settingInt(settings, "login_fail_window_minutes", 15);
-  const ipLimit = settingInt(settings, "login_fail_limit_ip", 20);
-  for (const blocked of [await peekWindowCounter(env, acctKey, acctLimit), await peekWindowCounter(env, ipKey, ipLimit)]) {
+  const acctLimit = Math.max(1, settingInt(settings, "login_fail_limit_account", 5));
+  const acctWindow = Math.max(1, settingInt(settings, "login_fail_window_minutes", 15));
+  const ipLimit = settingInt(settings, "login_fail_limit_ip", 50); // 0 = no IP limit
+  const checks = [await peekWindowCounter(env, acctKey, acctLimit)];
+  if (ipLimit > 0) checks.push(await peekWindowCounter(env, ipKey, ipLimit));
+  for (const blocked of checks) {
     if (blocked.blocked) {
       const minutes = Math.max(1, Math.ceil(blocked.retryAfterSeconds / 60));
       return err(`অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। ${minutes} মিনিট পর আবার চেষ্টা করুন, অথবা "পাসওয়ার্ড ভুলে গেছেন?" ব্যবহার করুন।`, 429, { retryAfterSeconds: blocked.retryAfterSeconds });
     }
   }
   const failed = async (message) => {
-    await Promise.all([bumpWindowCounter(env, acctKey, acctLimit, acctWindow), bumpWindowCounter(env, ipKey, ipLimit, 60)]);
+    await Promise.all([
+      bumpWindowCounter(env, acctKey, acctLimit, acctWindow),
+      ipLimit > 0 ? bumpWindowCounter(env, ipKey, ipLimit, 60) : null,
+    ]);
     return err(message);
   };
 
