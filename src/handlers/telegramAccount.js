@@ -385,10 +385,22 @@ async function continuePairing(env, bot, chat, from, state, text) {
   const typed = normalizeMobile(text);
   if (typed && typed === target.mobile) {
     try {
-      const r = await env.DB
-        .prepare("UPDATE users SET telegram_user_id = ?, telegram_chat_id = ?, telegram_bot_id = ?, telegram_connected_at = ? WHERE id = ? AND telegram_user_id IS NULL")
-        .bind(String(from.id), String(chat.id), bot.id, nowIso(), target.id)
-        .run();
+      // Also remember their Telegram username (shown to admins in the user
+      // details popup); until arc/migration_user_details.sql is run the
+      // column does not exist and only the id is stored.
+      let r;
+      try {
+        r = await env.DB
+          .prepare("UPDATE users SET telegram_user_id = ?, telegram_chat_id = ?, telegram_bot_id = ?, telegram_connected_at = ?, telegram_username = ? WHERE id = ? AND telegram_user_id IS NULL")
+          .bind(String(from.id), String(chat.id), bot.id, nowIso(), from.username || null, target.id)
+          .run();
+      } catch (e) {
+        if (!/no such column/i.test(String((e && e.message) || e))) throw e;
+        r = await env.DB
+          .prepare("UPDATE users SET telegram_user_id = ?, telegram_chat_id = ?, telegram_bot_id = ?, telegram_connected_at = ? WHERE id = ? AND telegram_user_id IS NULL")
+          .bind(String(from.id), String(chat.id), bot.id, nowIso(), target.id)
+          .run();
+      }
       if (!r.meta || r.meta.changes !== 1) { await env.KV.delete(convKey(bot.id, chat.id)); return say2("✅ এই একাউন্ট ইতিমধ্যে কানেক্টেড।"); }
     } catch {
       // the unique index: this Telegram account already belongs to another user

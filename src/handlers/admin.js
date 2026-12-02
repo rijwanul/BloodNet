@@ -9,7 +9,7 @@ import { getMe, setWebhook, deleteWebhook, deleteMessage } from "../lib/telegram
 import { getStatTotals } from "../lib/stats.js";
 import { cleanFooterFields, footerFor } from "../lib/footer.js";
 
-async function requirePerm(request, env, permKey) {
+export async function requirePerm(request, env, permKey) {
   const user = await getCurrentUser(request, env);
   if (!user) return { user: null, resp: err("লগইন প্রয়োজন", 401) };
   if (!isAnyAdmin(user)) return { user: null, resp: err("অ্যাডমিন অ্যাক্সেস প্রয়োজন", 403) };

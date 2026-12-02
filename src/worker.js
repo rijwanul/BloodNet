@@ -15,6 +15,7 @@ import * as telegram from "./handlers/telegram.js";
 import * as resources from "./handlers/resources.js";
 import * as developers from "./handlers/developers.js";
 import * as about from "./handlers/about.js";
+import * as userdetails from "./handlers/userdetails.js";
 import { handleApiV1 } from "./handlers/apiv1.js";
 import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
@@ -391,6 +392,7 @@ async function routeApi(request, env, path, ctx) {
 
   if (path === "/api/admin/users" && method === "GET") return admin.handleUsersList(request, env);
   if (path === "/api/admin/users" && method === "POST") return admin.handleUserCreate(request, env);
+  if (seg[2] === "users" && seg[3] && seg[4] === "details" && method === "GET") return userdetails.handleUserDetails(request, env, seg[3]);
   if (path === "/api/admin/users/import" && method === "POST") return admin.handleUsersImport(request, env);
   if (path === "/api/admin/users/export" && method === "GET") return admin.handleUsersExport(request, env);
   if (path === "/api/admin/users/bulk" && method === "POST") return admin.handleUserBulkAction(request, env);

@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS users (
   date_chip_dismissed_date TEXT DEFAULT NULL,                 -- the last_donation_date value at dismissal ('' = unknown); a different date shows the chip again
   session_version        INTEGER NOT NULL DEFAULT 0,          -- stored in the session cookie; raising it ends older sessions (password change/reset)
   mobile_history_json    TEXT DEFAULT NULL,                   -- the previous two login numbers [{mobile, changedAt, by, byName}], admin view only
+  telegram_username      TEXT DEFAULT NULL,                   -- Telegram @username when they connected (admin view only)
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );

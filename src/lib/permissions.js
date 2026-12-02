@@ -13,6 +13,7 @@ export const PERMISSIONS = [
   { key: "manage_site_settings", label: "সাইট সেটিংস (টাইটেল, লোগো, থিম, ওয়েলকাম মেসেজ ইত্যাদি)" },
   { key: "manage_developers", label: "ডেভেলপারস ও API" },
   { key: "manage_telegram_bots", label: "টেলিগ্রাম বটস ও লগ" },
+  { key: "view_user_details", label: "ইউজারের বিস্তারিত তথ্য দেখা (গোপন তথ্যসহ)" },
 ];
 
 export function hasPermission(user, key) {
