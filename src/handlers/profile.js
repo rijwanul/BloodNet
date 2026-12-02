@@ -25,7 +25,7 @@ const FIELD_VISIBILITY_OPTIONS = {
   eligibility_status: ["public", "login", "hidden"],
   note: ["public", "login"], // never hidden - donor can just save an empty note instead
 };
-const DEFAULT_VISIBILITY = {
+export const DEFAULT_VISIBILITY = {
   mobile: "patients_only",
   address_summary: "patients_only",
   location: "patients_only",
