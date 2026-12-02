@@ -291,6 +291,10 @@ async function renderMobileChangeSection(view, status) {
     mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন মোবাইল নাম্বার"), newMobField, availHint]));
   }
 
+  // The current password is always needed to change the login number.
+  const mobPwWrap = passwordField("বর্তমান পাসওয়ার্ড");
+  mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "বর্তমান পাসওয়ার্ড"), mobPwWrap,
+    h("div", { class: "field-hint" }, "পরিবর্তনের পর পুরনো নাম্বারে এসএমএস যাবে এবং অন্য ডিভাইসে লগইন বন্ধ হয়ে যাবে।")]));
   const mobBtn = h("button", { class: "btn btn-outline" }, [icon("refresh-cw", "small"), "আপডেট"]);
   mobCard.appendChild(mobBtn);
   mobBtn.onclick = async () => {
@@ -300,7 +304,7 @@ async function renderMobileChangeSection(view, status) {
         const { available } = await API.get(`/api/donor/check-new-mobile?mobile=${mobile}`);
         if (!available) { availHint.textContent = "এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে"; availHint.className = "field-error"; return; }
       }
-      await API.post("/api/donor/change-mobile", { newMobile: mobile, otp: otpField ? otpField.value : "" });
+      await API.post("/api/donor/change-mobile", { newMobile: mobile, otp: otpField ? otpField.value : "", password: mobPwWrap.querySelector("input").value });
       toast("মোবাইল নাম্বার পরিবর্তন হয়েছে");
     } catch (e) { availHint.textContent = e.message; availHint.className = "field-error"; }
   };

@@ -2,6 +2,7 @@ import { ok, err, readJson, isValidBdMobile, isValidBloodGroup, isValidUsernameS
 import { genAndClaimRandomSlug, claimUnregisteredDonorbdSlugs } from "../lib/donorbd.js";
 import { getSettings, setSettings, settingInt } from "../lib/settings.js";
 import { getCurrentUser, bumpSessionVersion } from "../lib/authctx.js";
+import { DEFAULT_SMS_MOBILE_CHANGED } from "../lib/mobilechange.js";
 import { hasPermission, isAnyAdmin, PERMISSIONS } from "../lib/permissions.js";
 import { logActivity } from "../lib/activity.js";
 import { getMe, setWebhook, deleteWebhook, deleteMessage } from "../lib/telegramApi.js";
@@ -231,6 +232,7 @@ export async function handleUserUpdate(request, env, id) {
   const body = await readJson(request);
   const fields = [];
   const values = [];
+  let mobileChange = null;
   if (typeof body.name === "string") { fields.push("name = ?"); values.push(body.name); }
   if (body.bloodGroup !== undefined) { fields.push("blood_group = ?"); values.push(body.bloodGroup || null); }
   if (body.isDonor !== undefined) { fields.push("is_donor = ?"); values.push(body.isDonor ? 1 : 0); }
@@ -280,10 +282,13 @@ export async function handleUserUpdate(request, env, id) {
     }
     const mobile = body.mobile.trim();
     if (!isValidBdMobile(mobile)) return err("সঠিক মোবাইল নাম্বার দিন");
+    // Nobody changes their own login number from here: that needs the
+    // current password (and OTP) on their account page, so a stolen admin
+    // session alone cannot move the account to another phone.
+    if (isSelf) return err("নিজের মোবাইল নাম্বার প্রোফাইল পেজ থেকে পরিবর্তন করুন", 403);
     const taken = await env.DB.prepare("SELECT id FROM users WHERE mobile = ? AND id != ?").bind(mobile, id).first();
     if (taken) return err("এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে");
-    fields.push("mobile = ?");
-    values.push(mobile);
+    mobileChange = mobile; // applied below with history, session reset and SMS to the old number
   }
   // Availability/eligibility - admin override. Setting to "on" or "off"
   // clears any snooze; "snoozed" without a date defaults to the site's
@@ -300,11 +305,17 @@ export async function handleUserUpdate(request, env, id) {
     values.push("snoozed", until.toISOString().replace("T", " ").slice(0, 19), "এডমিন কর্তৃক স্থগিত");
   }
   if (body.disabled !== undefined && !target.is_root_admin) { fields.push("disabled = ?"); values.push(body.disabled ? 1 : 0); }
-  if (!fields.length) return err("কোনো পরিবর্তন পাওয়া যায়নি");
-  fields.push("updated_at = ?");
-  values.push(nowIso(), id);
-  await env.DB.prepare(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`).bind(...values).run();
-  await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `ইউজার তথ্য আপডেট করেছেন: ${target.mobile}` });
+  if (!fields.length && !mobileChange) return err("কোনো পরিবর্তন পাওয়া যায়নি");
+  if (fields.length) {
+    fields.push("updated_at = ?");
+    values.push(nowIso(), id);
+    await env.DB.prepare(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`).bind(...values).run();
+  }
+  if (mobileChange) {
+    const { applyMobileChange } = await import("../lib/mobilechange.js");
+    await applyMobileChange(env, await getSettings(env.DB), target, mobileChange, { kind: "admin", name: admin.name || maskMobile(admin.mobile, null) });
+  }
+  await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `ইউজার তথ্য আপডেট করেছেন: ${target.mobile}${mobileChange ? " (মোবাইল নাম্বার পরিবর্তন সহ)" : ""}` });
   return ok({ updated: true });
 }
 
@@ -485,6 +496,7 @@ export async function handleSmsSettingsGet(request, env) {
     sms_eligibility_reopened: settings.sms_eligibility_reopened,
     sms_eligibility_unknown_date: settings.sms_eligibility_unknown_date,
     sms_stop_notice: settings.sms_stop_notice,
+    sms_mobile_changed: settings.sms_mobile_changed || DEFAULT_SMS_MOBILE_CHANGED,
     sms_stop_notice_threshold: settings.sms_stop_notice_threshold || "20",
     sms_enabled_stop_notice: settings.sms_enabled_stop_notice !== "0",
     sms_enabled_promotional: settings.sms_enabled_promotional !== "0",
@@ -517,7 +529,7 @@ export async function handleSmsSettingsUpdate(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");
   if (resp) return resp;
   const body = await readJson(request);
-  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_stop_notice", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
+  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_stop_notice", "sms_mobile_changed", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
   const patch = {};
   for (const k of allowed) if (typeof body[k] === "string") patch[k] = body[k];
   if (body.otp_test_mode !== undefined) patch.otp_test_mode = body.otp_test_mode ? "1" : "0";
@@ -550,7 +562,7 @@ export async function handleSmsSettingsUpdate(request, env) {
   return ok({ updated: true });
 }
 
-const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_stop_notice"];
+const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_stop_notice", "sms_mobile_changed"];
 
 export async function handleSmsTest(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");
@@ -572,7 +584,7 @@ export async function handleSmsTest(request, env) {
   };
   const vars = await buildSmsVars(env.DB, settings, mobile, sample);
   if (!vars.state) { vars.state = "ON"; vars.toggle = "OFF"; }
-  const message = fillTemplate(settings[body.templateKey], vars, settings);
+  const message = fillTemplate(settings[body.templateKey] || (body.templateKey === "sms_mobile_changed" ? DEFAULT_SMS_MOBILE_CHANGED : ""), vars, settings);
   // Test sends intentionally bypass the per-type on/off toggle (no typeKey
   // passed) so an admin can verify the gateway even while a category is
   // switched off for real traffic.

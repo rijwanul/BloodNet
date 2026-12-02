@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS users (
   date_chip_dismissed_at TEXT DEFAULT NULL,                   -- when the home-page "last donation date" chip was dismissed (hidden for 30 days)
   date_chip_dismissed_date TEXT DEFAULT NULL,                 -- the last_donation_date value at dismissal ('' = unknown); a different date shows the chip again
   session_version        INTEGER NOT NULL DEFAULT 0,          -- stored in the session cookie; raising it ends older sessions (password change/reset)
+  mobile_history_json    TEXT DEFAULT NULL,                   -- the previous two login numbers [{mobile, changedAt, by, byName}], admin view only
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -393,7 +394,8 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('mask_visible_digits', '4'),
   ('activity_log_auto_purge_enabled', '0'),
   ('activity_log_auto_purge_days', '30'),
-  ('telegram_cooldown_minutes', '10');
+  ('telegram_cooldown_minutes', '10'),
+  ('sms_mobile_changed', '({siteTitle}) আপনার একাউন্টের মোবাইল নাম্বার পরিবর্তন করা হয়েছে। আপনি না করে থাকলে এখনই যোগাযোগ করুন।');
 
 -- ============================================================
 -- TELEGRAM BOTS (src/handlers/telegram.js, admin.js). Each bot's webhook is
