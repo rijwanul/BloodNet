@@ -1,4 +1,5 @@
 import { seekSources } from "../lib/resources.js";
+import { cachedResponse } from "../lib/cache.js";
 import { ok, err, readJson, isValidBloodGroup, nowIso, maskMobile, BLOOD_GROUPS } from "../lib/util.js";
 import { getSettings, settingInt } from "../lib/settings.js";
 import { getCurrentUser, publicUserFields } from "../lib/authctx.js";
@@ -40,19 +41,30 @@ export async function pruneOldExclusions(db, requesterId, windowMinutes) {
     .run();
 }
 
+// Donors available right now, WITHOUT writing anything: a pause that has
+// already run out counts as ON here, and the cron (or a logged-in search)
+// flips the row itself. Public pages use this so an anonymous request never
+// causes a D1 write.
+export const AVAILABLE_NOW_SQL = `is_donor = 1 AND deleted = 0 AND (eligibility_status = 'on'
+  OR (eligibility_status = 'snoozed' AND eligibility_snooze_until IS NOT NULL AND eligibility_snooze_until <= datetime('now')))`;
+
 export async function handleSeekCount(request, env, ctx) {
-  const woke = await wakeSnoozedDonors(env.DB);
-  if (woke > 0 && ctx && ctx.waitUntil) ctx.waitUntil(sendPendingWakeSms(env, 3));
   const url = new URL(request.url);
   const bloodGroup = url.searchParams.get("bloodGroup");
   if (!isValidBloodGroup(bloodGroup)) return err("সঠিক রক্তের গ্রুপ দিন");
   // A donor searching for blood of their own group should not see
   // themselves counted as an eligible donor for their own request - they
   // are the requester in this moment, not an eligible candidate for it.
+  // Logged-out visitors all get the same answer, so theirs is edge-cached.
   const requester = await getCurrentUser(request, env);
+  if (!requester) return cachedResponse(request, ctx, 30, () => seekCountResponse(env, bloodGroup, 0));
+  return seekCountResponse(env, bloodGroup, requester.id);
+}
+
+async function seekCountResponse(env, bloodGroup, excludeId) {
   const row = await env.DB
-    .prepare("SELECT COUNT(*) as c FROM users WHERE is_donor = 1 AND blood_group = ? AND eligibility_status = 'on' AND deleted = 0 AND id != ?")
-    .bind(bloodGroup, requester ? requester.id : 0)
+    .prepare(`SELECT COUNT(*) as c FROM users WHERE ${AVAILABLE_NOW_SQL} AND blood_group = ? AND id != ?`)
+    .bind(bloodGroup, excludeId)
     .first();
   // This endpoint needs no login (getCurrentUser above returns null
   // gracefully when logged out), so it's the earliest point the frontend
