@@ -387,7 +387,55 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('dev_default_limit_month', '10000'),
   ('dev_default_limit_total', '0'),
   ('dev_default_endpoint_month', '0'),
-  ('dev_default_endpoint_total', '0');
+  ('dev_default_endpoint_total', '0'),
+  ('show_logout_button', '0'),
+  ('reserved_usernames', ''),
+  ('mask_visible_digits', '4'),
+  ('activity_log_auto_purge_enabled', '0'),
+  ('activity_log_auto_purge_days', '30'),
+  ('telegram_cooldown_minutes', '10');
+
+-- ============================================================
+-- TELEGRAM BOTS (src/handlers/telegram.js, admin.js). Each bot's webhook is
+-- POST /api/telegram/webhook/:id, checked against webhook_secret. The
+-- primary bot (is_primary = 1) is the one users connect their account to.
+-- telegram_messages logs bot replies (admin "টেলিগ্রাম বটস ও লগ").
+-- ============================================================
+CREATE TABLE IF NOT EXISTS telegram_bots (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  name               TEXT NOT NULL,
+  bot_token          TEXT NOT NULL,
+  bot_username       TEXT,
+  webhook_secret     TEXT NOT NULL,
+  enabled_dm         INTEGER NOT NULL DEFAULT 1,
+  enabled_groups     INTEGER NOT NULL DEFAULT 1,
+  is_active          INTEGER NOT NULL DEFAULT 1,
+  is_primary         INTEGER NOT NULL DEFAULT 0,
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS telegram_messages (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  bot_id             INTEGER REFERENCES telegram_bots(id),
+  chat_id            TEXT NOT NULL,
+  chat_type          TEXT NOT NULL,        -- 'private' | 'group' | 'supergroup' | 'guest'
+  chat_title         TEXT,
+  from_user_id       TEXT,
+  from_username      TEXT,
+  from_display_name  TEXT,
+  trigger_type       TEXT NOT NULL,        -- 'command' | 'mention' | 'freeform' | 'guest_mention' | 'reply_fallback'
+  message_text       TEXT NOT NULL,
+  matched_blood_group TEXT,
+  reply_tier         TEXT,
+  reply_text         TEXT,
+  inbound_message_id TEXT NOT NULL,
+  outbound_message_id TEXT,
+  created_at         TEXT NOT NULL,
+  deleted_at         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_telegram_messages_created_at ON telegram_messages(created_at);
+CREATE INDEX IF NOT EXISTS idx_telegram_messages_chat_id ON telegram_messages(chat_id);
 
 -- ============================================================
 -- DEVELOPERS + API KEYS (ডেভেলপারস). Usage rows are never deleted.
