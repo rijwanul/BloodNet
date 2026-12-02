@@ -1521,6 +1521,9 @@ ViewsAdmin.siteSettings = async function (view) {
   seekCard.appendChild(h("div", { class: "field" }, [h("label", {}, "কল লিমিট (মিনিট)"), callLimitMinutes]));
   seekCard.appendChild(h("div", { class: "field" }, [h("label", {}, "ডোনার লক সময় (মিনিট)"), lockMinutes]));
   seekCard.appendChild(h("div", { class: "field" }, [h("label", {}, "কল ষ্ট্যাটাস টাইমার (সেকেন্ড)"), timerSeconds]));
+  const revealCap = h("input", { type: "number", min: "0" }); revealCap.value = s.seek_daily_reveal_cap || "40";
+  seekCard.appendChild(h("div", { class: "field" }, [h("label", {}, "একজন ২৪ ঘণ্টায় সর্বোচ্চ কতজন ডোনারের নাম্বার দেখতে পারবেন"), revealCap,
+    h("div", { class: "field-hint" }, "এক-এক করে খোঁজা ও তালিকা, দুইভাবে দেখা নাম্বার মিলিয়ে গোনা হয়। কেউ যেন ডোনারদের নাম্বার জমা করতে না পারে। সীমা পূর্ণ হলে এক্টিভিটি লগে দেখাবে। ০ দিলে সীমা নেই।")]));
   const maskDigits = h("input", { type: "number", min: "2", max: "8" }); maskDigits.value = s.mask_visible_digits || "4";
   seekCard.appendChild(h("div", { class: "field" }, [h("label", {}, "মোবাইল নাম্বার মাস্কে কতটি সংখ্যা দেখানো হবে (শুরুতে)"), maskDigits]));
   content.appendChild(seekCard);
@@ -1588,7 +1591,7 @@ ViewsAdmin.siteSettings = async function (view) {
       self_deletion_enabled: delCb.checked, session_days: sessionDays.value,
       login_fail_limit_account: loginAcct.value, login_fail_window_minutes: loginWindow.value, login_fail_limit_ip: loginIp.value,
       show_seek_option: seekCb.checked, show_join_option: joinCb.checked, show_logout_button: logoutCb.checked, profile_share_base_url: shareBaseField.value,
-      otp_required_for_number_change: otpCb.checked, call_limit_count: callLimitCount.value, call_limit_minutes: callLimitMinutes.value,
+      otp_required_for_number_change: otpCb.checked, call_limit_count: callLimitCount.value, call_limit_minutes: callLimitMinutes.value, seek_daily_reveal_cap: revealCap.value,
       donor_lock_minutes: lockMinutes.value, call_status_timer_seconds: timerSeconds.value, mask_visible_digits: maskDigits.value,
       reserved_usernames: reservedField.value,
       default_avatars_json: JSON.stringify(avatarList),
