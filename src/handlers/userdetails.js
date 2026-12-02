@@ -11,6 +11,7 @@ import { PERMISSIONS } from "../lib/permissions.js";
 import { parsePrefs, SMS_PREF_TYPES } from "../lib/msgprefs.js";
 import { statusLabel } from "../lib/callLabels.js";
 import { parseMobileHistory } from "../lib/mobilechange.js";
+import { rollbackInfo, PASSWORD_ROLLBACK_DAYS } from "../lib/password.js";
 import { DEFAULT_VISIBILITY } from "./profile.js";
 import { requirePerm } from "./admin.js";
 
@@ -94,6 +95,7 @@ export async function handleUserDetails(request, env, idStr) {
       mobileHistory: parseMobileHistory(u.mobile_history_json),
       updatedAt: u.updated_at,
       mustChangePassword: !!u.must_change_password,
+      passwordRollback: { ...rollbackInfo(u), days: PASSWORD_ROLLBACK_DAYS },
       permissions: u.is_admin ? perms.map((k) => ({ key: k, label: permLabel[k] || k })) : [],
       donor: {
         isDonor: !!u.is_donor, bloodGroup: u.blood_group, eligibilityStatus: u.eligibility_status,

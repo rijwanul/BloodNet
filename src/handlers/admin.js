@@ -3,6 +3,7 @@ import { genAndClaimRandomSlug, claimUnregisteredDonorbdSlugs } from "../lib/don
 import { getSettings, setSettings, settingInt } from "../lib/settings.js";
 import { getCurrentUser, bumpSessionVersion } from "../lib/authctx.js";
 import { DEFAULT_SMS_MOBILE_CHANGED } from "../lib/mobilechange.js";
+import { setPasswordHash } from "../lib/password.js";
 import { hasPermission, isAnyAdmin, PERMISSIONS } from "../lib/permissions.js";
 import { logActivity } from "../lib/activity.js";
 import { getMe, setWebhook, deleteWebhook, deleteMessage } from "../lib/telegramApi.js";
@@ -382,7 +383,7 @@ export async function handleUserBulkAction(request, env) {
     const countRow = await env.DB.prepare(`SELECT COUNT(*) AS c FROM users WHERE id IN (${placeholders}) AND ${targetFilter}`).bind(...ids).first();
     skippedAdmins = ids.length - (countRow ? countRow.c : 0);
     if (countRow && countRow.c === 0) return err("নির্বাচিত কোনো একাউন্টের পাসওয়ার্ড রিসেট করার অনুমতি আপনার নেই (এডমিনের পাসওয়ার্ড শুধু রুট এডমিন রিসেট করতে পারবেন)", 403);
-    await env.DB.prepare(`UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id IN (${placeholders}) AND ${targetFilter}`).bind(passwordHash, body.requireChangeOnLogin === false ? 0 : 1, nowIso(), ...ids).run();
+    await setPasswordHash(env, `id IN (${placeholders}) AND ${targetFilter}`, ids, passwordHash, body.requireChangeOnLogin !== false);
 
     // Inform each affected account holder by SMS so a password reset never
     // happens silently from their point of view.

@@ -4,6 +4,7 @@ import { storeOtp, verifyOtp, bumpWindowCounter, peekWindowCounter, resetWindowC
 import { dispatchOtp, sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields, bumpSessionVersion } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
+import { setPasswordHash } from "../lib/password.js";
 import { sendTelegramToUser } from "../lib/telegramMessages.js";
 import { genAndClaimRandomSlug } from "../lib/donorbd.js";
 
@@ -259,9 +260,7 @@ export async function handleForgotPasswordReset(request, env) {
   if (!user) return ok({ reset: true }); // never reveal existence
 
   const passwordHash = await hashPassword(newPassword);
-  await env.DB.prepare("UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?")
-    .bind(passwordHash, nowIso(), user.id)
-    .run();
+  await setPasswordHash(env, "id = ?", [user.id], passwordHash, false);
   // A reset means the old password may be known to someone else: end every
   // session (the reset page logs in again right after this).
   await bumpSessionVersion(env, user.id);
@@ -280,9 +279,7 @@ export async function handleChangePassword(request, env) {
   const validOld = await verifyPassword(oldPassword, user.password_hash);
   if (!validOld) return err("বর্তমান পাসওয়ার্ড সঠিক নয়");
   const passwordHash = await hashPassword(newPassword);
-  await env.DB.prepare("UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?")
-    .bind(passwordHash, nowIso(), user.id)
-    .run();
+  await setPasswordHash(env, "id = ?", [user.id], passwordHash, false);
   // Log out every other session, but keep this one: it gets a fresh cookie
   // with the new session version.
   const settings = await getSettings(env.DB);

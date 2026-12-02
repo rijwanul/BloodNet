@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS users (
   session_version        INTEGER NOT NULL DEFAULT 0,          -- stored in the session cookie; raising it ends older sessions (password change/reset)
   mobile_history_json    TEXT DEFAULT NULL,                   -- the previous two login numbers [{mobile, changedAt, by, byName}], admin view only
   telegram_username      TEXT DEFAULT NULL,                   -- Telegram @username when they connected (admin view only)
+  prev_password_hash     TEXT DEFAULT NULL,                   -- the password before the latest change, for ONE admin rollback (src/lib/password.js)
+  prev_password_at       TEXT DEFAULT NULL,                   -- when that change happened; the rollback window runs from here
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );

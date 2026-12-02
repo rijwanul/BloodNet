@@ -463,6 +463,98 @@ async function openUserDetails(id, opts = {}) {
       ]],
     ];
 
+    // "অ্যাকশন" tab: everything an admin can do to this user, in one place.
+    // The server checks every one of these again (permissions, root rules).
+    if (adminHasPerm("manage_users")) {
+      const me = (typeof APP !== "undefined" && APP.user) || {};
+      const isSelf = me.id === u.id;
+      const adminLocked = u.isAdmin && !isSelf && !me.isRootAdmin; // only root manages another admin's password
+      const reopen = () => { lastDetailsTab = "actions"; if (opts.onChanged) opts.onChanged(); openUserDetails(id, opts); };
+      const run = async (fn, okMsg) => { try { await fn(); toast(okMsg); reopen(); } catch (e) { toast(e.message); } };
+      const actBtn = (iconName, label, onclick, cls = "btn btn-outline btn-sm") => { const b = h("button", { type: "button", class: cls }, [icon(iconName, "small"), " " + label]); b.onclick = onclick; return b; };
+      const post = (path, payload) => API.post(`/api/admin/users/${id}/${path}`, payload);
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const nodes = [];
+
+      if (dn.isDonor) {
+        const snoozeDate = h("input", { type: "date" });
+        snoozeDate.min = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+        nodes.push(block("এভেইলেবিলিটি", [
+          kv("বর্তমান", (DETAIL_ELIG[dn.eligibilityStatus] || dn.eligibilityStatus) + (dn.eligibilityStatus === "snoozed" && dn.snoozeUntil ? ` (${bnDateTime(dn.snoozeUntil)} পর্যন্ত)` : "")),
+          h("div", { class: "user-actions" }, [
+            actBtn("power", "ON করুন", () => run(() => post("availability", { action: "on" }), "চালু করা হয়েছে")),
+            actBtn("power-off", "অনির্দিষ্টকালের জন্য OFF", async () => {
+              if (await confirmModal("ডোনারের এভেইলেবিলিটি অনির্দিষ্টকালের জন্য বন্ধ করবেন? তিনি নিজে আবার চালু করতে পারবেন।", { title: "এভেইলেবিলিটি বন্ধ" })) run(() => post("availability", { action: "off" }), "বন্ধ করা হয়েছে");
+            }),
+          ]),
+          h("div", { class: "dt-inline" }, [snoozeDate, actBtn("clock", "এই তারিখ পর্যন্ত স্থগিত", () => {
+            if (!snoozeDate.value) return toast("তারিখ বেছে নিন");
+            run(() => post("availability", { action: "snooze", until: snoozeDate.value }), "স্থগিত করা হয়েছে");
+          })]),
+          h("p", { class: "small muted" }, "পরিবর্তন করলে ডোনারকে অ্যাপে একটি নোটিশ দেখানো হয় এবং এক্টিভিটি লগে লেখা থাকে।"),
+        ]));
+      }
+
+      const lastDate = h("input", { type: "date" });
+      lastDate.max = todayIso;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dn.lastDonationDate || "")) lastDate.value = dn.lastDonationDate;
+      nodes.push(block("শেষ রক্তদানের তারিখ", [
+        kv("বর্তমান", dn.lastDonationDate),
+        h("div", { class: "dt-inline" }, [
+          lastDate,
+          actBtn("save", "সংরক্ষণ", () => { if (!lastDate.value) return toast("তারিখ বেছে নিন"); run(() => post("last-donation", { date: lastDate.value }), "তারিখ সংরক্ষণ হয়েছে"); }),
+          actBtn("eraser", "তারিখ মুছুন", async () => { if (await confirmModal("শেষ রক্তদানের তারিখ মুছে ফেলবেন?", { title: "তারিখ মুছুন" })) run(() => post("last-donation", { date: null }), "তারিখ মুছে ফেলা হয়েছে"); }),
+        ]),
+      ]));
+
+      const account = [
+        actBtn("pencil", "এডিট", () => renderUserEditForm(null, {
+          id: u.id, mobile: u.mobile, name: u.name, username_display: u.username, is_donor: dn.isDonor ? 1 : 0, blood_group: dn.bloodGroup,
+          eligibility_status: dn.eligibilityStatus, is_admin: u.isAdmin ? 1 : 0, is_root_admin: u.isRootAdmin ? 1 : 0,
+          permissions_json: JSON.stringify((u.permissions || []).map((p) => p.key)), disabled: u.disabled ? 1 : 0,
+        }, opts.onChanged || (() => {}))),
+        actBtn("message-square", "এসএমএস লিমিট", () => renderSmsLimitOverrideModal([id], () => reopen())),
+      ];
+      if (!adminLocked && !u.isRootAdmin) account.push(actBtn("key-round", "পাসওয়ার্ড রিসেট", () => renderBulkResetPasswordModal([id], () => reopen())));
+      if (!u.isRootAdmin && !isSelf) {
+        account.push(actBtn(u.disabled ? "user-check" : "user-x", u.disabled ? "সক্রিয় করুন" : "নিষ্ক্রিয় করুন", async () => {
+          if (await confirmModal(u.disabled ? "একাউন্টটি আবার সক্রিয় করবেন?" : "একাউন্টটি নিষ্ক্রিয় করবেন? তিনি লগইন করতে পারবেন না।", { title: "নিশ্চিত করুন" })) {
+            run(() => API.post("/api/admin/users/bulk", { ids: [id], action: u.disabled ? "enable" : "disable" }), "সম্পন্ন হয়েছে");
+          }
+        }));
+        account.push(actBtn("trash-2", "ডিলিট", async () => {
+          if (!(await confirmModal("এই একাউন্ট ডিলিট করবেন? এটি ফেরানো যাবে না।", { title: "ডিলিট", confirmLabel: "হ্যাঁ, ডিলিট করুন" }))) return;
+          try { await API.del(`/api/admin/users/${id}`); toast("ডিলিট হয়েছে"); closeModal(); if (opts.onChanged) opts.onChanged(); } catch (e) { toast(e.message); }
+        }, "btn btn-outline btn-sm user-actions__danger"));
+      }
+      nodes.push(block("একাউন্ট", [h("div", { class: "user-actions" }, account)]));
+
+      if (!adminLocked && !u.isRootAdmin && !isSelf) {
+        const rb = u.passwordRollback || {};
+        const openRollback = () => {
+          const forceCb = h("input", { type: "checkbox" });
+          const body2 = h("div", { class: "stack" }, [
+            h("p", {}, "ইউজারের আগের পাসওয়ার্ডটি ফিরিয়ে দেওয়া হবে এবং সব ডিভাইসে তিনি লগআউট হয়ে যাবেন। তাকে এসএমএস দিয়ে জানানো হবে। এটি একবারই করা যায়।"),
+            h("p", { class: "banner banner-error" }, "সতর্কতা: কেউ একাউন্ট হাইজ্যাক করে পাসওয়ার্ড বদলে থাকলে আগের পাসওয়ার্ড ফিরিয়ে দেওয়া ঠিক নয়, কারণ সেটি আক্রমণকারীর জানা থাকতে পারে। সেক্ষেত্রে নতুন পাসওয়ার্ড দিয়ে রিসেট করুন।"),
+            h("div", { class: "checkbox-row" }, [forceCb, h("span", { class: "lbl" }, "ফেরানোর পর নিজের নতুন পাসওয়ার্ড দিতে বাধ্য করুন")]),
+          ]);
+          const yes = h("button", { class: "btn btn-primary" }, [icon("rotate-ccw", "small"), "ফিরিয়ে দিন"]);
+          const no = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বাতিল"]);
+          openModal({ title: "পাসওয়ার্ড রোলব্যাক", body: body2, actions: [no, yes] });
+          no.onclick = () => reopen();
+          yes.onclick = async () => {
+            yes.disabled = true;
+            try { await post("password-rollback", { requireChange: forceCb.checked }); toast("আগের পাসওয়ার্ড ফিরিয়ে দেওয়া হয়েছে"); reopen(); } catch (e) { toast(e.message); yes.disabled = false; }
+          };
+        };
+        nodes.push(block("পাসওয়ার্ড রোলব্যাক", rb.available ? [
+          h("p", { class: "small muted" }, `এই ইউজারের পাসওয়ার্ড ${bnDateTime(rb.changedAt)} এ পরিবর্তন হয়েছে। এর আগের পাসওয়ার্ডটি একবার ফিরিয়ে দেওয়া যাবে (পরিবর্তনের ${toBnDigits(rb.days)} দিনের মধ্যে)।`),
+          h("div", { class: "user-actions" }, [actBtn("rotate-ccw", "আগের পাসওয়ার্ডে ফিরিয়ে দিন", openRollback)]),
+        ] : [h("p", { class: "small muted" }, `ফিরিয়ে দেওয়ার মতো কোনো পরিবর্তন নেই। পাসওয়ার্ড পরিবর্তনের পর ${toBnDigits(rb.days || 7)} দিনের মধ্যে, একবারই ফেরানো যায়।`)]));
+      }
+      tabs.push(["actions", "অ্যাকশন", null, nodes]);
+    }
+
     // Tab bar (scrolls sideways on a phone) + one panel shown at a time.
     const bar = h("div", { class: "dt-tabs", role: "tablist" });
     const buttons = {};
