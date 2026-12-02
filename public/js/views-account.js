@@ -43,7 +43,7 @@ ViewsAccount.quick = async function (view) {
   view.innerHTML = "";
   view.appendChild(h("h2", {}, "আমার অবস্থা"));
   view.appendChild(h("p", { class: "muted small" }, [
-    "রক্তদানের প্রস্তুতি সুইচ ও মোবাইল নাম্বার পরিবর্তন ব্যতিত প্রায় সকল বিষয় ",
+    "রক্তদানের প্রস্তুতি সুইচ ব্যতিত প্রায় সকল বিষয় ",
     h("a", { href: "/profile/edit", "data-link": "" }, "প্রোফাইল"),
     " থেকেও আপডেট করা সম্ভব।",
   ]));
@@ -51,10 +51,10 @@ ViewsAccount.quick = async function (view) {
   // If the last call outcome was "রক্ত দিতে পারবে", the donation-entry
   // section moves to position 1 with an extra "না, সম্প্রতি রক্তদান করিনি"
   // escape hatch. Otherwise it stays in its normal position 3.
-  const sections = { toggle: renderEligibilityToggleSection, note: renderNoteSection, donation: renderDonationPromptSection, mobile: renderMobileChangeSection, location: renderLocationChangeSection };
+  const sections = { toggle: renderEligibilityToggleSection, note: renderNoteSection, donation: renderDonationPromptSection, location: renderLocationChangeSection };
   const order = pendingDonationPrompt
-    ? ["donation", "toggle", "note", "mobile", "location"]
-    : ["toggle", "note", "donation", "mobile", "location"];
+    ? ["donation", "toggle", "note", "location"]
+    : ["toggle", "note", "donation", "location"];
 
   if (lastEligibilityChangeNote) {
     const banner = h("div", { class: "banner banner--dismissible", style: "background:var(--surface-2);color:var(--ink-soft)" }, [
@@ -258,57 +258,6 @@ async function renderDonationPromptSection(view, status) {
     };
   }
   view.appendChild(donCard);
-}
-
-async function renderMobileChangeSection(view, status) {
-  const s = APP.settings || {};
-  const otpRequired = s.otpRequiredForNumberChange !== false;
-  const mobCard = h("div", { class: "card stack" });
-  mobCard.appendChild(h("h3", {}, "মোবাইল নাম্বার পরিবর্তন"));
-  const newMobField = h("input", { type: "tel", maxlength: "11", placeholder: "নতুন মোবাইল নাম্বার" });
-  const availHint = h("div", { class: "field-hint" });
-
-  let otpField = null;
-  if (otpRequired) {
-    // OTP-related UI is hidden entirely when the admin has turned the
-    // requirement off, rather than shown-but-optional.
-    const sendOtpBtn = h("button", { class: "btn-sm btn btn-outline" }, [icon("message-square", "small"), "OTP পাঠান"]);
-    otpField = h("input", { type: "text", maxlength: "6", placeholder: "ওটিপি কোড" });
-    mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন মোবাইল নাম্বার"), h("div", { class: "row" }, [newMobField, sendOtpBtn]), availHint]));
-    mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "ওটিপি কোড"), otpField]));
-    sendOtpBtn.onclick = async () => {
-      const mobile = newMobField.value.trim();
-      if (!/^01[3-9]\d{8}$/.test(mobile)) return toast("সঠিক মোবাইল নাম্বার দিন");
-      try {
-        const { available } = await API.get(`/api/donor/check-new-mobile?mobile=${mobile}`);
-        if (!available) { availHint.textContent = "এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে"; availHint.className = "field-error"; return; }
-        availHint.textContent = "";
-        await API.post("/api/otp/send", { mobile, purpose: "change_mobile" });
-        toast("OTP পাঠানো হয়েছে");
-      } catch (e) { toast(e.message); }
-    };
-  } else {
-    mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন মোবাইল নাম্বার"), newMobField, availHint]));
-  }
-
-  // The current password is always needed to change the login number.
-  const mobPwWrap = passwordField("বর্তমান পাসওয়ার্ড");
-  mobCard.appendChild(h("div", { class: "field" }, [h("label", {}, "বর্তমান পাসওয়ার্ড"), mobPwWrap,
-    h("div", { class: "field-hint" }, "পরিবর্তনের পর পুরনো নাম্বারে এসএমএস যাবে এবং অন্য ডিভাইসে লগইন বন্ধ হয়ে যাবে।")]));
-  const mobBtn = h("button", { class: "btn btn-outline" }, [icon("refresh-cw", "small"), "আপডেট"]);
-  mobCard.appendChild(mobBtn);
-  mobBtn.onclick = async () => {
-    const mobile = newMobField.value.trim();
-    try {
-      if (!otpRequired) {
-        const { available } = await API.get(`/api/donor/check-new-mobile?mobile=${mobile}`);
-        if (!available) { availHint.textContent = "এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে"; availHint.className = "field-error"; return; }
-      }
-      await API.post("/api/donor/change-mobile", { newMobile: mobile, otp: otpField ? otpField.value : "", password: mobPwWrap.querySelector("input").value });
-      toast("মোবাইল নাম্বার পরিবর্তন হয়েছে");
-    } catch (e) { availHint.textContent = e.message; availHint.className = "field-error"; }
-  };
-  view.appendChild(mobCard);
 }
 
 async function renderLocationChangeSection(view, status) {
@@ -1245,25 +1194,155 @@ ViewsAccount.notifications = async function (view) {
   ]));
 };
 
+// ------------------------------------------------------- MOBILE NUMBER CHANGE
+// Settings > মোবাইল নাম্বার পরিবর্তন. Step 1 asks for the current password.
+// Only after the server has verified it (and unlocked the account for 10
+// minutes) are the new-number box and the OTP button shown, so no OTP SMS is
+// sent to someone who has not proved who they are. The server enforces the
+// same rule on every call; this is only the friendly front.
+ViewsAccount.mobileChange = async function (view) {
+  view.innerHTML = "";
+  view.appendChild(h("a", { href: "/settings", "data-link": "", class: "back-link" }, [icon("chevron-left", "small"), " সেটিংস"]));
+  view.appendChild(h("h2", {}, "মোবাইল নাম্বার পরিবর্তন"));
+  const box = h("div", { class: "stack" });
+  view.appendChild(box);
+  const otpRequired = (APP.settings || {}).otpRequiredForNumberChange !== false;
+  const maskedNow = () => {
+    const m = String((APP.user && APP.user.mobile) || "");
+    return m.length === 11 ? m.slice(0, 4) + "****" + m.slice(8) : m;
+  };
+  const stepLabel = (n) => h("div", { class: "small muted" }, `ধাপ ${toBnDigits(n)}/২`);
+
+  const renderStep1 = (message) => {
+    box.innerHTML = "";
+    const card = h("div", { class: "card stack" });
+    card.appendChild(stepLabel(1));
+    card.appendChild(h("h3", {}, "পরিচয় নিশ্চিত করুন"));
+    card.appendChild(h("p", { class: "small muted" }, `আপনার বর্তমান নাম্বার ${maskedNow()}। নিরাপত্তার জন্য প্রথমে আপনার পাসওয়ার্ড দিন। নিশ্চিত হলে নতুন নাম্বার দেওয়ার ঘর খুলবে।`));
+    if (message) card.appendChild(h("div", { class: "banner banner-error" }, message));
+    const pwWrap = passwordField("বর্তমান পাসওয়ার্ড");
+    const pwField = pwWrap.querySelector("input");
+    const errBox = h("div", { class: "field-error" });
+    card.appendChild(h("div", { class: "field" }, [h("label", {}, "বর্তমান পাসওয়ার্ড"), pwWrap, errBox]));
+    const btn = h("button", { class: "btn btn-primary" }, [icon("shield-check", "small"), "নিশ্চিত করুন"]);
+    card.appendChild(btn);
+    enterSubmits([pwField], btn);
+    btn.onclick = async () => {
+      errBox.textContent = "";
+      if (!pwField.value) { errBox.textContent = "পাসওয়ার্ড দিন"; return; }
+      btn.disabled = true;
+      try {
+        await API.post("/api/donor/mobile-change/verify", { password: pwField.value });
+        renderStep2();
+      } catch (e) { errBox.textContent = e.message; btn.disabled = false; }
+    };
+    box.appendChild(card);
+    pwField.focus();
+    refreshIcons();
+  };
+
+  const renderStep2 = () => {
+    box.innerHTML = "";
+    const card = h("div", { class: "card stack" });
+    card.appendChild(stepLabel(2));
+    card.appendChild(h("h3", {}, "নতুন নাম্বার"));
+    card.appendChild(h("div", { class: "banner banner-ok" }, "পাসওয়ার্ড নিশ্চিত হয়েছে। ১০ মিনিটের মধ্যে নাম্বার পরিবর্তন সম্পন্ন করুন।"));
+    const newMob = h("input", { type: "tel", maxlength: "11", placeholder: "নতুন মোবাইল নাম্বার", inputmode: "numeric" });
+    const hint = h("div", { class: "field-hint" });
+    // 403 = the 10 minutes ran out (or the password step was skipped).
+    const backToStep1 = (e) => {
+      if (e && e.status === 403) { renderStep1(e.message); return true; }
+      return false;
+    };
+    let otpField = null;
+    const checkAvailable = async (mobile) => {
+      if (!/^01[3-9]\d{8}$/.test(mobile)) { hint.textContent = "সঠিক মোবাইল নাম্বার দিন"; hint.className = "field-error"; return false; }
+      const { available } = await API.get(`/api/donor/check-new-mobile?mobile=${mobile}`);
+      if (!available) { hint.textContent = "এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে"; hint.className = "field-error"; return false; }
+      hint.textContent = ""; hint.className = "field-hint";
+      return true;
+    };
+    if (otpRequired) {
+      const sendBtn = h("button", { class: "btn btn-sm btn-outline" }, [icon("message-square", "small"), "OTP পাঠান"]);
+      card.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন মোবাইল নাম্বার"), h("div", { class: "row" }, [newMob, sendBtn]), hint]));
+      otpField = h("input", { type: "text", maxlength: "6", inputmode: "numeric", placeholder: "ওটিপি কোড" });
+      card.appendChild(h("div", { class: "field" }, [h("label", {}, "ওটিপি কোড"), otpField, h("div", { class: "field-hint" }, "\"OTP পাঠান\" চাপলে নতুন নাম্বারে একটি কোড যাবে।")]));
+      sendBtn.onclick = async () => {
+        const mobile = newMob.value.trim();
+        sendBtn.disabled = true;
+        try {
+          if (!(await checkAvailable(mobile))) return;
+          const res = await API.post("/api/otp/send", { mobile, purpose: "change_mobile" });
+          toast(res.overLimitMessage ? res.overLimitMessage : "OTP পাঠানো হয়েছে");
+          otpField.focus();
+        } catch (e) { if (!backToStep1(e)) toast(e.message); }
+        finally { sendBtn.disabled = false; }
+      };
+    } else {
+      card.appendChild(h("div", { class: "field" }, [h("label", {}, "নতুন মোবাইল নাম্বার"), newMob, hint]));
+    }
+    const submit = h("button", { class: "btn btn-primary" }, [icon("check", "small"), "নাম্বার পরিবর্তন করুন"]);
+    card.appendChild(submit);
+    submit.onclick = async () => {
+      const mobile = newMob.value.trim();
+      submit.disabled = true;
+      try {
+        if (!otpRequired && !(await checkAvailable(mobile))) return;
+        await API.post("/api/donor/change-mobile", { newMobile: mobile, otp: otpField ? otpField.value.trim() : "" });
+        renderDone(mobile);
+      } catch (e) {
+        if (!backToStep1(e)) { hint.textContent = e.message; hint.className = "field-error"; }
+      } finally { submit.disabled = false; }
+    };
+    box.appendChild(card);
+    newMob.focus();
+    refreshIcons();
+  };
+
+  const renderDone = (mobile) => {
+    if (APP.user) APP.user.mobile = mobile;
+    box.innerHTML = "";
+    const card = h("div", { class: "card stack" });
+    card.appendChild(h("div", { class: "banner banner-ok" }, `মোবাইল নাম্বার পরিবর্তন হয়েছে। এখন থেকে ${mobile} দিয়ে লগইন করবেন।`));
+    card.appendChild(h("p", { class: "small muted" }, "পুরনো নাম্বারে একটি নোটিশ এসএমএস গেছে এবং অন্য সব ডিভাইসে লগআউট হয়ে গেছে।"));
+    card.appendChild(h("a", { href: "/settings", "data-link": "", class: "btn btn-outline" }, [icon("chevron-left", "small"), "সেটিংসে ফিরুন"]));
+    box.appendChild(card);
+    refreshIcons();
+  };
+
+  renderStep1();
+};
+
 // -------------------------------------------------------------- SMS PREFERENCES
 ViewsAccount.smsPreferences = async function (view) {
   moreSubpageHeader(view, "SMS প্রেফারেন্স");
   const msgs = await API.get("/api/me/messages");
   const sCard = h("div", { class: "card stack" });
   view.appendChild(sCard);
+  // OTP and the number-change notice are security messages: shown, but locked ON.
+  const lockedSmsRow = () => {
+    const row = h("div", { class: "toggle-row" });
+    const cb = h("input", { type: "checkbox" }); cb.checked = true; cb.disabled = true;
+    const sw = h("label", { class: "switch", style: "opacity:.5;cursor:not-allowed", title: "সবসময় চালু, বন্ধ করা যায় না" }); sw.appendChild(cb); sw.appendChild(h("span", { class: "track" }));
+    row.appendChild(h("div", {}, [h("b", {}, [icon("lock", "small"), " OTP ও নাম্বার পরিবর্তনের SMS"]), h("div", { class: "small muted" }, "OTP কোড এবং মোবাইল নাম্বার পরিবর্তনের নিরাপত্তা নোটিশ। নিরাপত্তার জন্য এটি সবসময় চালু থাকে, বন্ধ করা যায় না।")]));
+    row.appendChild(sw);
+    return row;
+  };
   if (!msgs.sms.length) {
-    sCard.appendChild(h("p", { class: "muted" }, "আপনার জন্য কোনো SMS প্রেফারেন্স প্রযোজ্য নয়।"));
+    sCard.appendChild(lockedSmsRow());
+    sCard.appendChild(h("p", { class: "muted" }, "আপনার জন্য অন্য কোনো SMS প্রেফারেন্স প্রযোজ্য নয়।"));
     return;
   }
   const renderSms = (state) => {
     sCard.innerHTML = "";
     if (state.smsAllOff) {
-      sCard.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল SMS বন্ধ রেখেছেন। আপনি শুধুমাত্র OTP সংক্রান্ত SMS পাবেন।"));
+      sCard.appendChild(h("div", { class: "banner banner-error" }, "আপনি সকল SMS বন্ধ রেখেছেন। আপনি শুধুমাত্র OTP ও নাম্বার পরিবর্তনের SMS পাবেন।"));
       const onBtn = h("button", { class: "btn btn-primary" }, [icon("bell", "small"), "সকল এসএমএস চালু"]);
       onBtn.onclick = async () => {
         try { renderSms(await API.put("/api/me/messages", { smsAllOff: false })); toast("SMS আবার চালু করা হয়েছে"); } catch (e) { toast(e.message); }
       };
       sCard.appendChild(onBtn);
+      sCard.appendChild(lockedSmsRow());
     } else {
       const offBtn = h("button", { class: "btn btn-danger" }, [icon("bell-off", "small"), "সকল এসএমএস বন্ধ"]);
       offBtn.onclick = async () => {
@@ -1272,6 +1351,7 @@ ViewsAccount.smsPreferences = async function (view) {
         try { renderSms(await API.put("/api/me/messages", { smsAllOff: true })); toast("সকল SMS বন্ধ করা হয়েছে"); } catch (e) { toast(e.message); }
       };
       sCard.appendChild(offBtn);
+      sCard.appendChild(lockedSmsRow());
       state.sms.forEach((t) => {
         const row = h("div", { class: "toggle-row" });
         const cb = h("input", { type: "checkbox" }); cb.checked = t.enabled;
@@ -1286,7 +1366,7 @@ ViewsAccount.smsPreferences = async function (view) {
       });
     }
     // Footnote, below everything else (not beside a feature description).
-    sCard.appendChild(h("p", { class: "small muted footnote" }, "OTP SMS বন্ধ করা যাবে না।"));
+    sCard.appendChild(h("p", { class: "small muted footnote" }, "OTP ও নাম্বার পরিবর্তনের SMS বন্ধ করা যাবে না।"));
   };
   renderSms(msgs);
 };
@@ -1393,7 +1473,7 @@ ViewsAccount.stopSms = async function (view) {
   const showDone = () => {
     box.innerHTML = "";
     const card = h("div", { class: "card stack" });
-    card.appendChild(h("div", { class: "banner banner-ok" }, "সফল হয়েছে। আপনি সকল SMS বন্ধ রেখেছেন। আপনি শুধুমাত্র OTP সংক্রান্ত SMS পাবেন।"));
+    card.appendChild(h("div", { class: "banner banner-ok" }, "সফল হয়েছে। আপনি সকল SMS বন্ধ রেখেছেন। আপনি শুধুমাত্র OTP ও নাম্বার পরিবর্তনের SMS পাবেন।"));
     const onBtn = h("button", { class: "btn btn-outline" }, [icon("bell", "small"), "আবার SMS চালু করুন"]);
     onBtn.onclick = async () => {
       try { await API.put("/api/me/messages", { smsAllOff: false }); toast("SMS আবার চালু করা হয়েছে"); card.remove(); box.appendChild(h("div", { class: "banner" }, "SMS আবার চালু করা হয়েছে।")); }
@@ -1451,6 +1531,12 @@ ViewsAccount.settings = async function (view) {
     } catch (e) { toast(e.message); }
   };
   view.appendChild(pwCard);
+
+  const mobCard = h("div", { class: "card stack" });
+  mobCard.appendChild(h("h3", {}, "মোবাইল নাম্বার পরিবর্তন"));
+  mobCard.appendChild(h("p", { class: "small muted" }, "লগইনের মোবাইল নাম্বার বদলাতে চাইলে এখানে যান। প্রথমে আপনার পাসওয়ার্ড দিয়ে নিশ্চিত করতে হবে।"));
+  mobCard.appendChild(h("a", { href: "/settings/mobile", "data-link": "", class: "btn btn-outline" }, [icon("smartphone", "small"), "মোবাইল নাম্বার পরিবর্তন"]));
+  view.appendChild(mobCard);
 
   if (APP.user.isDonor) {
     const offCard = h("div", { class: "card stack" });

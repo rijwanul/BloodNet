@@ -1,5 +1,5 @@
 import { ok, err, readJson, isValidBdMobile, nowIso, verifyPassword } from "../lib/util.js";
-import { bumpWindowCounter, peekWindowCounter, resetWindowCounter } from "../lib/limits.js";
+import { bumpWindowCounter, peekWindowCounter, resetWindowCounter, setFlag, hasFlag, clearFlag } from "../lib/limits.js";
 import { applyMobileChange } from "../lib/mobilechange.js";
 import { getSettings, settingBool, settingInt } from "../lib/settings.js";
 import { getCurrentUser, createSessionCookie } from "../lib/authctx.js";
@@ -127,6 +127,7 @@ export async function handleDonorCheckNewMobile(request, env) {
   const url = new URL(request.url);
   const newMobile = (url.searchParams.get("mobile") || "").trim();
   if (!isValidBdMobile(newMobile)) return err("সঠিক মোবাইল নাম্বার দিন");
+  if (!(await hasFlag(env, `mobunlock:${user.id}`))) return err(MOBILE_LOCKED_MSG, 403, { code: "locked" });
   // Limited per user so a logged-in account can't be used to scan which
   // numbers are registered.
   const r = await bumpWindowCounter(env, `checknewmobile:${user.id}`, 10, 60);
@@ -135,19 +136,18 @@ export async function handleDonorCheckNewMobile(request, env) {
   return ok({ available: !exists });
 }
 
-export async function handleDonorChangeMobile(request, env) {
+const MOBILE_LOCKED_MSG = "সময় শেষ হয়েছে অথবা পাসওয়ার্ড নিশ্চিত করা হয়নি। আবার পাসওয়ার্ড দিয়ে নিশ্চিত করুন।";
+const MOBILE_UNLOCK_MINUTES = 10;
+
+// Step 1 of changing the login number: the current password. Only after it
+// is verified does the account stay "unlocked" for 10 minutes, and only then
+// do checking a new number, sending the OTP for it and the change itself
+// work. So no OTP SMS goes out for someone who has not proved who they are.
+// Wrong passwords are limited like at login: 5 per hour per user.
+export async function handleMobileChangeVerify(request, env) {
   const user = await getCurrentUser(request, env);
   if (!user) return err("লগইন প্রয়োজন", 401);
   const body = await readJson(request);
-  const newMobile = (body.newMobile || "").trim();
-  const otp = body.otp || "";
-  if (!isValidBdMobile(newMobile)) return err("সঠিক মোবাইল নাম্বার দিন");
-
-  // The current password is always required (also when the OTP is switched
-  // off), so a stolen session alone cannot move the account to another
-  // phone. Checked first, so a wrong password reveals nothing about the new
-  // number and does not use up the OTP. Wrong passwords are limited like at
-  // login: 5 per hour per user.
   const failKey = `changemobilefail:${user.id}`;
   const blocked = await peekWindowCounter(env, failKey, 5);
   if (blocked.blocked) {
@@ -158,6 +158,24 @@ export async function handleDonorChangeMobile(request, env) {
     await bumpWindowCounter(env, failKey, 5, 60);
     return err("বর্তমান পাসওয়ার্ড সঠিক নয়");
   }
+  await resetWindowCounter(env, failKey);
+  await setFlag(env, `mobunlock:${user.id}`, MOBILE_UNLOCK_MINUTES);
+  return ok({ unlocked: true, expiresInSeconds: MOBILE_UNLOCK_MINUTES * 60 });
+}
+
+export async function handleDonorChangeMobile(request, env) {
+  const user = await getCurrentUser(request, env);
+  if (!user) return err("লগইন প্রয়োজন", 401);
+  const body = await readJson(request);
+  const newMobile = (body.newMobile || "").trim();
+  const otp = body.otp || "";
+  if (!isValidBdMobile(newMobile)) return err("সঠিক মোবাইল নাম্বার দিন");
+
+  // The password step (handleMobileChangeVerify) must have been passed in
+  // the last 10 minutes, also when the OTP is switched off, so a stolen
+  // session alone cannot move the account to another phone.
+  const unlockKey = `mobunlock:${user.id}`;
+  if (!(await hasFlag(env, unlockKey))) return err(MOBILE_LOCKED_MSG, 403, { code: "locked" });
 
   const exists = await env.DB.prepare("SELECT id FROM users WHERE mobile = ? AND id != ? AND deleted = 0").bind(newMobile, user.id).first();
   if (exists) return err("এই মোবাইল নাম্বার ইতিমধ্যে ব্যবহৃত হচ্ছে");
@@ -170,7 +188,7 @@ export async function handleDonorChangeMobile(request, env) {
     if (result !== "ok") return err("OTP সঠিক নয় অথবা মেয়াদ উত্তীর্ণ");
   }
 
-  await resetWindowCounter(env, failKey);
+  await clearFlag(env, unlockKey);
   // Ends all other sessions, keeps this one (fresh cookie), tells the old number.
   const { newVersion } = await applyMobileChange(env, settings, user, newMobile, { kind: "self" });
   const headers = {};

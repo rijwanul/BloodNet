@@ -322,6 +322,7 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/donor/mode-off" && method === "POST") return donor.handleDonorModeOff(request, env);
   if (path === "/api/donor/note" && method === "POST") return donor.handleDonorNote(request, env);
   if (path === "/api/donor/direct-donation" && method === "POST") return donor.handleDirectDonationEntry(request, env);
+  if (path === "/api/donor/mobile-change/verify" && method === "POST") return donor.handleMobileChangeVerify(request, env);
   if (path === "/api/donor/check-new-mobile" && method === "GET") return donor.handleDonorCheckNewMobile(request, env);
   if (path === "/api/donor/change-mobile" && method === "POST") return donor.handleDonorChangeMobile(request, env);
   if (path === "/api/donor/change-location" && method === "POST") return donor.handleDonorChangeLocation(request, env);

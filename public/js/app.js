@@ -12,6 +12,7 @@ const ROUTES = [
   { path: "/profile/privacy", render: (p, v) => ViewsAccount.profilePrivacy(v) },
   { path: "/calls", render: (p, v) => ViewsAccount.calls(v) },
   { path: "/settings", render: (p, v) => ViewsAccount.settings(v) },
+  { path: "/settings/mobile", render: (p, v) => ViewsAccount.mobileChange(v) },
   { path: "/resources", render: (p, v) => ViewsResources.list(v) },
   { path: "/resources/add", render: (p, v) => ViewsResources.form(v) },
   { path: "/resources/edit", render: (p, v) => ViewsResources.form(v) },
@@ -265,7 +266,7 @@ async function route() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
 
   // Gate donor-only / admin-only routes.
-  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/more", "/notifications", "/sms-preferences", "/telegram", "/resources/add", "/resources/edit", "/resources/mine", "/developers"].includes(path) && !APP.user) {
+  if (["/quick", "/profile", "/profile/edit", "/profile/privacy", "/calls", "/settings", "/settings/mobile", "/more", "/notifications", "/sms-preferences", "/telegram", "/resources/add", "/resources/edit", "/resources/mine", "/developers"].includes(path) && !APP.user) {
     return navigate("/login");
   }
   if (path.startsWith("/admin") && !(APP.user && (APP.user.isAdmin || APP.user.isRootAdmin))) {
