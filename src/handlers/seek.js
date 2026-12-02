@@ -480,9 +480,25 @@ export async function handleSeekCallStatus(request, env) {
     return applyCallStatus(env, requester, donor.id, existingCall.id, existingCall.status !== "pending", status, cannotReason, lock, false);
   }
 
-  // No live-session call row to update - either genuinely the first call
-  // to this donor, or a new session's call to a donor already called in
-  // an earlier, now-finished session. Either way this is a fresh row.
+  // A status may only be given for a donor this requester was really
+  // matched with: either they hold a live lock on the donor (checked above),
+  // or the number was revealed to them recently and the call is still
+  // 'pending' (the lock ran out before they picked a status). Anyone else
+  // could otherwise pause any donor just by sending their id.
+  if (!lock) {
+    const settings = await getSettings(env.DB);
+    const pendingHours = Math.max(1, settingInt(settings, "pending_block_hours", 24));
+    const pendingCall = await env.DB
+      .prepare("SELECT id FROM calls WHERE requester_id = ? AND donor_id = ? AND status = 'pending' AND created_at >= datetime('now', ?) ORDER BY created_at DESC LIMIT 1")
+      .bind(requester.id, donor.id, `-${pendingHours} hours`)
+      .first();
+    if (!pendingCall) return err("এই ডোনারের জন্য ষ্ট্যাটাস দেওয়া যাবে না", 403);
+    return applyCallStatus(env, requester, donor.id, pendingCall.id, false, status, cannotReason, null, false);
+  }
+
+  // Live lock but no call row yet (e.g. skipped before revealing the number,
+  // or a new session's call to a donor already called in an earlier,
+  // now-finished session) - this is a fresh row.
   const ins = await env.DB
     .prepare("INSERT INTO calls (requester_id, donor_id, blood_group, status, cannot_reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .bind(requester.id, donor.id, donor.blood_group, status, cannotReason || null, nowIso(), nowIso())
