@@ -24,7 +24,8 @@ import { ok, err, readJson, isValidBloodGroup, nowIso, maskMobile, DELETED_USER_
 import { addCallAlert } from "../lib/notifications.js";
 import { getSettings, settingInt, settingBool } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
-import { getLock, setLock, clearLock, bumpWindowCounter } from "../lib/kvstore.js";
+import { getLock, setLock, clearLock } from "../lib/kvstore.js";
+import { bumpWindowCounter } from "../lib/limits.js";
 import { bumpStat } from "../lib/stats.js";
 import {
   wakeSnoozedDonorsAndNotify,
@@ -213,10 +214,10 @@ export async function handleSeekList(request, env, ctx) {
   // Limits: a real page load is strictly limited; a silent re-check of an
   // existing snapshot only has a generous cap (see RECHECK_LIMIT).
   if (isRecheck) {
-    const r = await bumpWindowCounter(env.KV, `listrecheck:${requester.id}`, RECHECK_LIMIT, windowMinutes);
+    const r = await bumpWindowCounter(env, `listrecheck:${requester.id}`, RECHECK_LIMIT, windowMinutes);
     if (!r.allowed) return err(MSG_VIEW_LIMIT, 429, { retryAfterSeconds: r.retryAfterSeconds });
   } else {
-    const r = await bumpWindowCounter(env.KV, `listview:${requester.id}`, viewLimit, windowMinutes);
+    const r = await bumpWindowCounter(env, `listview:${requester.id}`, viewLimit, windowMinutes);
     if (!r.allowed) return err(MSG_VIEW_LIMIT, 429, { retryAfterSeconds: r.retryAfterSeconds });
     track(ctx, env.DB, "list_view");
   }
@@ -323,7 +324,7 @@ export async function handleSeekListClaim(request, env, ctx) {
 
   // 5. Reveal limits - counted here (a real reveal), not on viewing. A
   // failed (unavailable) claim above never consumes any of this.
-  const rate = await bumpWindowCounter(env.KV, `listcalls:${requester.id}`, callLimit, windowMinutes);
+  const rate = await bumpWindowCounter(env, `listcalls:${requester.id}`, callLimit, windowMinutes);
   if (!rate.allowed) {
     await releaseLock();
     track(ctx, env.DB, "list_claim_limited");
@@ -333,7 +334,7 @@ export async function handleSeekListClaim(request, env, ctx) {
       { code: "rate_limit", retryAfterSeconds: rate.retryAfterSeconds }
     );
   }
-  const daily = await bumpWindowCounter(env.KV, `listdaily:${requester.id}`, dailyCap, 24 * 60);
+  const daily = await bumpWindowCounter(env, `listdaily:${requester.id}`, dailyCap, 24 * 60);
   if (!daily.allowed) {
     await releaseLock();
     track(ctx, env.DB, "list_claim_limited");

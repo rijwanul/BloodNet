@@ -1,4 +1,5 @@
 import { seekSources } from "../lib/resources.js";
+import { bumpWindowCounter } from "../lib/limits.js";
 // Telegram bot integration - webhook entry point + reply logic.
 // See the implementation plan this was built from for the full spec (§2-§6).
 // Reuses handleSeekCount's underlying query logic (not the HTTP endpoint
@@ -123,11 +124,8 @@ async function getAllGroupCounts(env) {
 async function checkAndSetCooldown(env, chatId, bloodGroup) {
   const settings = await getSettings(env.DB);
   const minutes = settingInt(settings, "telegram_cooldown_minutes", 10);
-  const key = `tgcooldown:${chatId}:${bloodGroup}`;
-  const existing = await env.KV.get(key);
-  if (existing) return false;
-  await env.KV.put(key, "1", { expirationTtl: Math.max(60, Math.round(minutes * 60)) });
-  return true;
+  const r = await bumpWindowCounter(env, `tgcooldown:${chatId}:${bloodGroup}`, 1, Math.max(1, minutes));
+  return r.allowed;
 }
 
 // ------------------------------------------------------------------ TEMPLATES (plan §4.2)

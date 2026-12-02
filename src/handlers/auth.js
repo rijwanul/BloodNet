@@ -1,6 +1,6 @@
 import { ok, err, readJson, isValidBdMobile, genOtp, hashPassword, verifyPassword, nowIso } from "../lib/util.js";
 import { getSettings, settingInt } from "../lib/settings.js";
-import { storeOtp, verifyOtp } from "../lib/kvstore.js";
+import { storeOtp, verifyOtp } from "../lib/limits.js";
 import { dispatchOtp, sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
@@ -36,7 +36,7 @@ export async function handleOtpSend(request, env) {
   const code = genOtp();
   const manual = (settings.manual_otp || "").trim();
   if (!manual) {
-    await storeOtp(env.KV, purpose, mobile, code);
+    await storeOtp(env, purpose, mobile, code);
   }
   const result = await dispatchOtp(env.DB, settings, mobile, code);
   if (result.overLimit) {
@@ -51,7 +51,7 @@ export async function handleOtpSend(request, env) {
 
 async function checkOtp(env, settings, purpose, mobile, code) {
   const manual = (settings.manual_otp || "").trim();
-  return verifyOtp(env.KV, purpose, mobile, code, manual || null);
+  return verifyOtp(env, purpose, mobile, code, manual || null);
 }
 
 export async function handleRegister(request, env) {

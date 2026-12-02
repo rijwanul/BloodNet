@@ -164,7 +164,7 @@ export async function handleSeekLock(request, env) {
   // but neither needs to wait for the other first.
   const [, rate] = await Promise.all([
     prunePromise || pruneOldExclusions(env.DB, requester.id, limitMinutes),
-    checkAndBumpRateLimit(env.KV, requester.id, limitCount, limitMinutes),
+    checkAndBumpRateLimit(env, requester.id, limitCount, limitMinutes),
   ]);
   if (!rate.allowed) {
     return err(
@@ -389,7 +389,7 @@ export async function handleSeekClaim(request, env, ctx) {
   // Rate limit counts here (when a donor is actually shown), not on prefetch.
   const limitMinutes = settingInt(settings, "call_limit_minutes", 15);
   const limitCount = settingInt(settings, "call_limit_count", 20);
-  const rate = await checkAndBumpRateLimit(env.KV, requester.id, limitCount, limitMinutes);
+  const rate = await checkAndBumpRateLimit(env, requester.id, limitCount, limitMinutes);
   if (!rate.allowed) {
     await env.DB.prepare("UPDATE users SET locked_by_requester_id = NULL, lock_expires_at = NULL WHERE id = ? AND locked_by_requester_id = ?").bind(donorId, requester.id).run();
     return err(
