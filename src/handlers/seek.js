@@ -1,5 +1,6 @@
 import { seekSources } from "../lib/resources.js";
 import { cachedResponse } from "../lib/cache.js";
+import { bumpWindowCounter } from "../lib/limits.js";
 import { ok, err, readJson, isValidBloodGroup, nowIso, maskMobile, BLOOD_GROUPS } from "../lib/util.js";
 import { getSettings, settingInt } from "../lib/settings.js";
 import { getCurrentUser, publicUserFields } from "../lib/authctx.js";
@@ -613,6 +614,24 @@ async function applyCallStatus(env, requester, donorId, callRowId, isCorrection,
   return ok({ recorded: true, callId: callRowId });
 }
 
+// Daily cap on how many donor numbers one account can reveal, across the
+// one-by-one flow and the list view together (setting seek_daily_reveal_cap,
+// default 40, 0 = no cap). Counted only when a NEW number is revealed.
+// Without it one account could collect a large part of the donor list over
+// a few days. Returns an error response when the cap is reached, else null.
+export async function countNumberReveal(env, settings, requester) {
+  const cap = settingInt(settings, "seek_daily_reveal_cap", 40);
+  if (cap <= 0) return null;
+  const r = await bumpWindowCounter(env, `reveals:${requester.id}`, cap, 24 * 60);
+  if (!r.allowed) {
+    return err(`আজকের জন্য ডোনারের নাম্বার দেখার সীমা (${cap} জন) শেষ হয়েছে। অনুগ্রহ করে পরে আবার চেষ্টা করুন।`, 429, { code: "daily_reveal_cap", retryAfterSeconds: r.retryAfterSeconds });
+  }
+  if (r.remaining === 0) {
+    await logActivity(env.DB, { actorUser: requester, category: "call", actionText: `২৪ ঘণ্টায় সর্বোচ্চ ${cap} জন ডোনারের নাম্বার দেখার সীমা পূর্ণ হয়েছে` });
+  }
+  return null;
+}
+
 export async function handleSeekDonorNumber(request, env) {
   const requester = await getCurrentUser(request, env);
   if (!requester) return err("লগইন প্রয়োজন", 401);
@@ -647,6 +666,8 @@ export async function handleSeekDonorNumber(request, env) {
     .bind(requester.id, donorId)
     .first();
   if (!existing) {
+    const capped = await countNumberReveal(env, await getSettings(env.DB), requester);
+    if (capped) return capped;
     await env.DB
       .prepare("INSERT INTO calls (requester_id, donor_id, blood_group, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)")
       .bind(requester.id, donorId, donor.blood_group, nowIso(), nowIso())

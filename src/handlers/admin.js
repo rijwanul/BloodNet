@@ -672,6 +672,7 @@ export async function handleSiteSettingsGet(request, env) {
     // moved here from Site APIs - these govern the /seek system, not third-party credentials
     otp_required_for_number_change: settings.otp_required_for_number_change !== "0",
     call_limit_count: settings.call_limit_count,
+    seek_daily_reveal_cap: settings.seek_daily_reveal_cap || "40",
     call_limit_minutes: settings.call_limit_minutes,
     donor_lock_minutes: settings.donor_lock_minutes,
     call_status_timer_seconds: settings.call_status_timer_seconds || "20",
@@ -724,6 +725,9 @@ export async function handleSiteSettingsUpdate(request, env) {
   // safeguard (e.g. max_pending_calls = 500 would make the "one unfinished
   // call at a time" rule meaningless).
   if (body.seek_list_enabled !== undefined) patch.seek_list_enabled = body.seek_list_enabled ? "1" : "0";
+  if (body.seek_daily_reveal_cap !== undefined && String(body.seek_daily_reveal_cap).trim() !== "") {
+    patch.seek_daily_reveal_cap = String(Math.min(1000, Math.max(0, parseInt(body.seek_daily_reveal_cap, 10) || 0)));
+  }
   const listNumeric = { list_view_limit_count: 200, list_call_limit_count: 100, list_daily_call_cap: 500, list_max_pages: 10, max_pending_calls: 5, pending_block_hours: 720 };
   for (const [k, max] of Object.entries(listNumeric)) {
     if (body[k] !== undefined) patch[k] = String(Math.min(max, Math.max(1, parseInt(body[k], 10) || 1)));

@@ -34,6 +34,7 @@ import {
   donorPublicShape,
   ELIGIBLE_SQL,
   DONOR_WITH_COUNT_SQL,
+  countNumberReveal,
 } from "./seek.js";
 
 const PAGE_SIZE = 10;
@@ -339,6 +340,13 @@ export async function handleSeekListClaim(request, env, ctx) {
     await releaseLock();
     track(ctx, env.DB, "list_claim_limited");
     return err(MSG_DAILY, 429, { code: "daily_cap", retryAfterSeconds: daily.retryAfterSeconds });
+  }
+  // The shared daily cap on revealed numbers (both flows together).
+  const capped = await countNumberReveal(env, settings, requester);
+  if (capped) {
+    await releaseLock();
+    track(ctx, env.DB, "list_claim_limited");
+    return capped;
   }
 
   // 6. The pending call row, created in ONE statement that also re-checks
