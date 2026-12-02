@@ -1,4 +1,5 @@
 import { ok, err, readJson, isValidBdMobile, nowIso } from "../lib/util.js";
+import { bumpWindowCounter } from "../lib/limits.js";
 import { getSettings, settingBool } from "../lib/settings.js";
 import { getCurrentUser } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
@@ -125,6 +126,10 @@ export async function handleDonorCheckNewMobile(request, env) {
   const url = new URL(request.url);
   const newMobile = (url.searchParams.get("mobile") || "").trim();
   if (!isValidBdMobile(newMobile)) return err("সঠিক মোবাইল নাম্বার দিন");
+  // Limited per user so a logged-in account can't be used to scan which
+  // numbers are registered.
+  const r = await bumpWindowCounter(env, `checknewmobile:${user.id}`, 10, 60);
+  if (!r.allowed) return err("অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", 429, { retryAfterSeconds: r.retryAfterSeconds });
   const exists = await env.DB.prepare("SELECT id FROM users WHERE mobile = ? AND id != ? AND deleted = 0").bind(newMobile, user.id).first();
   return ok({ available: !exists });
 }

@@ -663,6 +663,7 @@ export async function handleSiteSettingsGet(request, env) {
     login_fail_limit_account: settings.login_fail_limit_account || "5",
     login_fail_window_minutes: settings.login_fail_window_minutes || "15",
     login_fail_limit_ip: settings.login_fail_limit_ip || "50",
+    check_mobile_limit_ip: settings.check_mobile_limit_ip || "60",
     show_seek_option: settings.show_seek_option !== "0",
     show_join_option: settings.show_join_option !== "0",
     show_logout_button: settings.show_logout_button === "1",
@@ -704,7 +705,7 @@ export async function handleSiteSettingsUpdate(request, env) {
   if (body.session_days !== undefined) patch.session_days = String(Math.max(1, parseInt(body.session_days, 10) || 90));
   // Login protection: the per-number limit and window must stay at least 1;
   // the per-IP limit may be 0 (= no IP limit).
-  for (const [k, min, def] of [["login_fail_limit_account", 1, 5], ["login_fail_window_minutes", 1, 15], ["login_fail_limit_ip", 0, 50]]) {
+  for (const [k, min, def] of [["login_fail_limit_account", 1, 5], ["login_fail_window_minutes", 1, 15], ["login_fail_limit_ip", 0, 50], ["check_mobile_limit_ip", 0, 60]]) {
     if (body[k] !== undefined && String(body[k]).trim() !== "") {
       const n = parseInt(body[k], 10);
       patch[k] = String(Math.max(min, Number.isFinite(n) ? n : def));
