@@ -715,14 +715,17 @@ body[data-footer] #app { flex: 1 0 auto; min-height: 0; padding-bottom: 0; }
   .user-cards { display: block; }
 }
 
-/* ---------- user details popup ---------- */
+/* ---------- user details popup: tabs ---------- */
 .user-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.dt-sec { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-.dt-sec > summary { padding: 10px 12px; font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; }
-.dt-sec > summary::-webkit-details-marker { display: none; }
-.dt-sec > summary::after { content: "+"; color: var(--ink-soft); font-weight: 400; }
-.dt-sec[open] > summary::after { content: "\2212"; }
-.dt-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dt-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); position: sticky; top: -18px; margin: -18px -18px 0; padding: 0 12px; background: var(--surface); z-index: 2; scrollbar-width: none; }
+.dt-tabs::-webkit-scrollbar { display: none; }
+.dt-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 13px 12px 11px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-weight: 600; color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
+.dt-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+.dt-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 6px; }
+.dt-count { font-size: 0.72rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); }
+.dt-panel { display: flex; flex-direction: column; gap: 18px; padding-top: 16px; }
+.dt-block h4 { margin: 0 0 8px; font-size: 0.95rem; }
+.dt-body { display: flex; flex-direction: column; gap: 6px; }
 .dt-row { display: flex; gap: 10px; font-size: 0.9rem; align-items: baseline; }
 .dt-k { flex: 0 0 42%; color: var(--ink-soft); }
 .dt-v { flex: 1; min-width: 0; overflow-wrap: anywhere; }

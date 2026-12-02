@@ -375,89 +375,127 @@ const DETAIL_TG_LABELS = {
 };
 const DETAIL_ELIG = { on: "চালু", off: "বন্ধ", snoozed: "সাময়িক বন্ধ" };
 
+let lastDetailsTab = "overview"; // the open tab is kept while moving between users
+
 async function openUserDetails(id, opts = {}) {
   let d;
   try { d = await API.get(`/api/admin/users/${id}/details`); } catch (e) { toast(e.message); return; }
   const u = d.user;
-  const body = h("div", { class: "stack dt" });
+  const body = h("div", { class: "dt" });
   const kv = (label, value) => h("div", { class: "dt-row" }, [h("span", { class: "dt-k" }, label), h("span", { class: "dt-v" }, value === null || value === undefined || value === "" ? "-" : value instanceof Node ? value : String(value))]);
   const yn = (b) => (b ? "হ্যাঁ" : "না");
-  const section = (title, rows, open = false) => {
-    const det = h("details", { class: "dt-sec" });
-    if (open) det.setAttribute("open", "");
-    det.appendChild(h("summary", {}, title));
-    det.appendChild(h("div", { class: "dt-body" }, rows));
-    return det;
-  };
+  const block = (title, nodes) => h("div", { class: "dt-block" }, [h("h4", {}, title), h("div", { class: "dt-body" }, nodes)]);
   const list = (items, render, empty = "কিছু নেই") => (items.length ? items.map(render) : [h("p", { class: "small muted" }, empty)]);
 
   if (d.restricted) {
-    body.appendChild(kv("নাম", u.name));
-    body.appendChild(kv("ইউজারনেইম", u.username));
-    body.appendChild(kv("রোল", "রুট এডমিন"));
-    body.appendChild(h("p", { class: "small muted" }, "রুট এডমিনের বিস্তারিত তথ্য শুধু রুট এডমিন দেখতে পারেন।"));
+    body.appendChild(h("div", { class: "dt-body" }, [
+      kv("নাম", u.name), kv("ইউজারনেইম", u.username), kv("রোল", "রুট এডমিন"),
+      h("p", { class: "small muted" }, "রুট এডমিনের বিস্তারিত তথ্য শুধু রুট এডমিন দেখতে পারেন।"),
+    ]));
   } else {
     const hist = u.mobileHistory || [];
-    body.appendChild(section("একাউন্ট", [
-      kv("আইডি", u.id), kv("নাম", u.name), kv("ইউজারনেইম", u.username), kv("মোবাইল (বর্তমান)", u.mobile),
-      ...(hist.length ? hist.map((m, i) => kv(i === 0 ? "আগের নাম্বার" : "তার আগের নাম্বার", `${m.mobile} - ${bnDateTime(m.changedAt)} (${m.by === "admin" ? "এডমিন" + (m.byName ? ": " + m.byName : "") : "নিজে"})`)) : [kv("আগের নাম্বার", "নেই")]),
-      kv("রোল", u.isRootAdmin ? "রুট এডমিন" : u.isAdmin ? "এডমিন" : "সাধারণ"),
-      ...(u.isAdmin && !u.isRootAdmin ? [kv("অনুমতি", u.permissions.length ? u.permissions.map((p) => p.label).join("; ") : "নেই")] : []),
-      kv("স্ট্যাটাস", u.disabled ? "নিষ্ক্রিয়" : "সক্রিয়"), kv("নতুন পাসওয়ার্ড বাধ্যতামূলক", yn(u.mustChangePassword)),
-      kv("যোগ দিয়েছেন", bnDateTime(u.createdAt)), kv("শেষ আপডেট", bnDateTime(u.updatedAt)),
-    ], true));
-
     const dn = u.donor;
-    body.appendChild(section("ডোনার তথ্য", dn.isDonor ? [
-      kv("রক্তের গ্রুপ", dn.bloodGroup),
-      kv("এভেইলেবিলিটি", (DETAIL_ELIG[dn.eligibilityStatus] || dn.eligibilityStatus) + (dn.eligibilityStatus === "snoozed" && dn.snoozeUntil ? ` (${bnDateTime(dn.snoozeUntil)} পর্যন্ত)` : "")),
-      kv("বিরতির কারণ", dn.snoozeReason), kv("OFF হয়েছে", dn.offSince ? bnDateTime(dn.offSince) : ""),
-      kv("শেষ রক্তদান", dn.lastDonationDate), kv("পরবর্তী রক্তদানের ইচ্ছা", dn.nextIntendedDonationDate),
-      kv("এলাকা", dn.location), kv("ঠিকানা", dn.address), kv("নোট", dn.note), kv("শেষ এভেইলেবিলিটি নোট", dn.lastEligibilityChangeNote),
-    ] : [h("p", { class: "small muted" }, "ডোনার মোড বন্ধ আছে।")], true));
-
-    body.appendChild(section("গোপনীয়তা (কে কী দেখতে পারবে)", [
-      ...Object.keys(DETAIL_VIS_FIELDS).map((k) => kv(DETAIL_VIS_FIELDS[k], DETAIL_VIS_LABELS[u.privacy.visibility[k]] || u.privacy.visibility[k])),
-      kv("পাবলিক প্রোফাইলের ধরন", u.privacy.publicProfileView === "list" ? "লিস্ট" : "ট্যাব"),
-    ]));
-
     const c = u.counters;
-    body.appendChild(section("পরিসংখ্যান", [
-      kv("কল করেছেন", c.callsMade), kv("কল পেয়েছেন", c.callsReceived), kv("ম্যানেজ করা ডোনার", c.donorsManaged),
-      kv("রক্তদান (তালিকায়)", c.donations), kv("মনে নেই এমন রক্তদান", c.extraDonations),
-    ]));
-
     const sm = u.sms;
-    body.appendChild(section("এসএমএস প্রেফারেন্স ও ব্যবহার", [
-      kv("সব এসএমএস বন্ধ রেখেছেন", yn(sm.allOff)), kv("বন্ধ রাখা ধরন", sm.off.length ? sm.off.join(", ") : "নেই"),
-      kv("আজকের ইউজার-উদ্যোগী SMS", `${sm.userInitiatedToday} / ${sm.userLimitOverride ?? sm.defaultUserLimit}${sm.userLimitOverride !== null && sm.userLimitOverride !== undefined ? " (বিশেষ লিমিট)" : ""}`),
-      kv("আজকের সিস্টেম SMS", `${sm.systemToday} / ${sm.systemLimitOverride ?? sm.defaultSystemLimit}${sm.systemLimitOverride !== null && sm.systemLimitOverride !== undefined ? " (বিশেষ লিমিট)" : ""}`),
-      kv("মোট নোটিফিকেশন SMS", sm.total), kv("এক দিনে সর্বোচ্চ SMS", sm.highestDay ? `${sm.highestDay} (${sm.highestDayDate || "-"})` : "-"),
-    ]));
-
     const tg = u.telegram;
-    body.appendChild(section("টেলিগ্রাম", tg.connected ? [
-      kv("কানেক্টেড", "হ্যাঁ"), kv("টেলিগ্রাম আইডি", tg.telegramId), kv("ইউজারনেইম", tg.username ? "@" + tg.username : ""),
-      kv("বট", tg.bot ? `${tg.bot.name}${tg.bot.username ? " (@" + tg.bot.username + ")" : ""}` : ""), kv("কানেক্ট করেছেন", bnDateTime(tg.connectedAt)),
-      kv("সব টেলিগ্রাম মেসেজ বন্ধ", yn(tg.allOff)), kv("বন্ধ রাখা ধরন", tg.off.length ? tg.off.map((k) => DETAIL_TG_LABELS[k] || k).join(", ") : "নেই"),
-    ] : [h("p", { class: "small muted" }, "টেলিগ্রাম কানেক্ট করা নেই।")]));
-
-    body.appendChild(section(`টেলিগ্রাম মেসেজ লগ (সর্বশেষ ${toBnDigits(d.telegramLog.length)}টি)`, list(d.telegramLog, (m) => h("div", { class: "dt-item" }, [
-      h("div", { class: "small muted" }, `${bnDateTime(m.createdAt)} · ${m.chatType} · ${m.trigger}`), h("div", {}, m.text),
-      m.reply ? h("div", { class: "small muted" }, "বটের উত্তর: " + m.reply) : null,
-    ]), "কোনো মেসেজ নেই")));
-
-    body.appendChild(section(`এক্টিভিটি লগ (সর্বশেষ ${toBnDigits(d.activity.length)}টি)`, list(d.activity, (a) => h("div", { class: "dt-item" }, [
-      h("div", { class: "small muted" }, `${bnDateTime(a.createdAt)} · ${a.category}`), h("div", {}, a.text),
-    ]), "কোনো এক্টিভিটি নেই")));
-
     const callItem = (r) => h("div", { class: "dt-item" }, [h("div", { class: "small muted" }, `${bnDateTime(r.createdAt)} · ${r.bloodGroup}`), h("div", {}, `${r.other} - ${r.status}`)]);
-    body.appendChild(section("কল করেছেন (সর্বশেষ ১০)", list(d.callsMade, callItem, "কোনো কল নেই")));
-    body.appendChild(section("কল পেয়েছেন (সর্বশেষ ১০)", list(d.callsReceived, callItem, "কোনো কল নেই")));
-    body.appendChild(section("রক্তদানের তালিকা (সর্বশেষ ১০)", list(d.donations, (x) => h("div", { class: "dt-item" }, `${x.date || "তারিখ মনে নেই"}${x.hospital ? " - " + x.hospital : ""}`), "কোনো এন্ট্রি নেই")));
-    body.appendChild(section("নোটিফিকেশন (সর্বশেষ ১০)", list(d.notifications, (n) => h("div", { class: "dt-item" }, [
-      h("div", { class: "small muted" }, `${bnDateTime(n.createdAt)} · ${n.kind}${n.dismissed ? " · বন্ধ করা" : ""}`), h("div", {}, n.text),
-    ]), "কোনো নোটিফিকেশন নেই")));
+
+    // [key, tab label, count shown on the tab, content]
+    const tabs = [
+      ["overview", "পরিচিতি", null, [
+        block("একাউন্ট", [
+          kv("আইডি", u.id), kv("নাম", u.name), kv("ইউজারনেইম", u.username), kv("মোবাইল (বর্তমান)", u.mobile),
+          ...(hist.length ? hist.map((m, i) => kv(i === 0 ? "আগের নাম্বার" : "তার আগের নাম্বার", `${m.mobile} - ${bnDateTime(m.changedAt)} (${m.by === "admin" ? "এডমিন" + (m.byName ? ": " + m.byName : "") : "নিজে"})`)) : [kv("আগের নাম্বার", "নেই")]),
+          kv("রোল", u.isRootAdmin ? "রুট এডমিন" : u.isAdmin ? "এডমিন" : "সাধারণ"),
+          ...(u.isAdmin && !u.isRootAdmin ? [kv("অনুমতি", u.permissions.length ? u.permissions.map((p) => p.label).join("; ") : "নেই")] : []),
+          kv("স্ট্যাটাস", u.disabled ? "নিষ্ক্রিয়" : "সক্রিয়"), kv("নতুন পাসওয়ার্ড বাধ্যতামূলক", yn(u.mustChangePassword)),
+          kv("যোগ দিয়েছেন", bnDateTime(u.createdAt)), kv("শেষ আপডেট", bnDateTime(u.updatedAt)),
+        ]),
+        block("পরিসংখ্যান", [
+          kv("কল করেছেন", c.callsMade), kv("কল পেয়েছেন", c.callsReceived), kv("ম্যানেজ করা ডোনার", c.donorsManaged),
+          kv("রক্তদান (তালিকায়)", c.donations), kv("মনে নেই এমন রক্তদান", c.extraDonations),
+        ]),
+      ]],
+      ["donor", "ডোনার", null, [
+        block("ডোনার তথ্য", dn.isDonor ? [
+          kv("রক্তের গ্রুপ", dn.bloodGroup),
+          kv("এভেইলেবিলিটি", (DETAIL_ELIG[dn.eligibilityStatus] || dn.eligibilityStatus) + (dn.eligibilityStatus === "snoozed" && dn.snoozeUntil ? ` (${bnDateTime(dn.snoozeUntil)} পর্যন্ত)` : "")),
+          kv("বিরতির কারণ", dn.snoozeReason), kv("OFF হয়েছে", dn.offSince ? bnDateTime(dn.offSince) : ""),
+          kv("শেষ রক্তদান", dn.lastDonationDate), kv("পরবর্তী রক্তদানের ইচ্ছা", dn.nextIntendedDonationDate),
+          kv("এলাকা", dn.location), kv("ঠিকানা", dn.address), kv("নোট", dn.note), kv("শেষ এভেইলেবিলিটি নোট", dn.lastEligibilityChangeNote),
+        ] : [h("p", { class: "small muted" }, "ডোনার মোড বন্ধ আছে।")]),
+        block("গোপনীয়তা (কে কী দেখতে পারবে)", [
+          ...Object.keys(DETAIL_VIS_FIELDS).map((k) => kv(DETAIL_VIS_FIELDS[k], DETAIL_VIS_LABELS[u.privacy.visibility[k]] || u.privacy.visibility[k])),
+          kv("পাবলিক প্রোফাইলের ধরন", u.privacy.publicProfileView === "list" ? "লিস্ট" : "ট্যাব"),
+        ]),
+      ]],
+      ["contact", "যোগাযোগ", null, [
+        block("এসএমএস", [
+          kv("সব এসএমএস বন্ধ রেখেছেন", yn(sm.allOff)), kv("বন্ধ রাখা ধরন", sm.off.length ? sm.off.join(", ") : "নেই"),
+          kv("আজকের ইউজার-উদ্যোগী SMS", `${sm.userInitiatedToday} / ${sm.userLimitOverride ?? sm.defaultUserLimit}${sm.userLimitOverride !== null && sm.userLimitOverride !== undefined ? " (বিশেষ লিমিট)" : ""}`),
+          kv("আজকের সিস্টেম SMS", `${sm.systemToday} / ${sm.systemLimitOverride ?? sm.defaultSystemLimit}${sm.systemLimitOverride !== null && sm.systemLimitOverride !== undefined ? " (বিশেষ লিমিট)" : ""}`),
+          kv("মোট নোটিফিকেশন SMS", sm.total), kv("এক দিনে সর্বোচ্চ SMS", sm.highestDay ? `${sm.highestDay} (${sm.highestDayDate || "-"})` : "-"),
+        ]),
+        block("টেলিগ্রাম", tg.connected ? [
+          kv("কানেক্টেড", "হ্যাঁ"), kv("টেলিগ্রাম আইডি", tg.telegramId), kv("ইউজারনেইম", tg.username ? "@" + tg.username : ""),
+          kv("বট", tg.bot ? `${tg.bot.name}${tg.bot.username ? " (@" + tg.bot.username + ")" : ""}` : ""), kv("কানেক্ট করেছেন", bnDateTime(tg.connectedAt)),
+          kv("সব টেলিগ্রাম মেসেজ বন্ধ", yn(tg.allOff)), kv("বন্ধ রাখা ধরন", tg.off.length ? tg.off.map((k) => DETAIL_TG_LABELS[k] || k).join(", ") : "নেই"),
+        ] : [h("p", { class: "small muted" }, "টেলিগ্রাম কানেক্ট করা নেই।")]),
+        block("নোটিফিকেশন (সর্বশেষ ১০)", list(d.notifications, (n) => h("div", { class: "dt-item" }, [
+          h("div", { class: "small muted" }, `${bnDateTime(n.createdAt)} · ${n.kind}${n.dismissed ? " · বন্ধ করা" : ""}`), h("div", {}, n.text),
+        ]), "কোনো নোটিফিকেশন নেই")),
+      ]],
+      ["tglog", "টেলিগ্রাম লগ", d.telegramLog.length, [
+        block("বটের সাথে মেসেজ (সর্বশেষ ৫০)", list(d.telegramLog, (m) => h("div", { class: "dt-item" }, [
+          h("div", { class: "small muted" }, `${bnDateTime(m.createdAt)} · ${m.chatType} · ${m.trigger}`), h("div", {}, m.text),
+          m.reply ? h("div", { class: "small muted" }, "বটের উত্তর: " + m.reply) : null,
+        ]), "কোনো মেসেজ নেই")),
+      ]],
+      ["activity", "এক্টিভিটি", d.activity.length, [
+        block("এক্টিভিটি লগ (সর্বশেষ ৫০)", list(d.activity, (a) => h("div", { class: "dt-item" }, [
+          h("div", { class: "small muted" }, `${bnDateTime(a.createdAt)} · ${a.category}`), h("div", {}, a.text),
+        ]), "কোনো এক্টিভিটি নেই")),
+      ]],
+      ["calls", "কল ও রক্তদান", null, [
+        block("কল করেছেন (সর্বশেষ ১০)", list(d.callsMade, callItem, "কোনো কল নেই")),
+        block("কল পেয়েছেন (সর্বশেষ ১০)", list(d.callsReceived, callItem, "কোনো কল নেই")),
+        block("রক্তদানের তালিকা (সর্বশেষ ১০)", list(d.donations, (x) => h("div", { class: "dt-item" }, `${x.date || "তারিখ মনে নেই"}${x.hospital ? " - " + x.hospital : ""}`), "কোনো এন্ট্রি নেই")),
+      ]],
+    ];
+
+    // Tab bar (scrolls sideways on a phone) + one panel shown at a time.
+    const bar = h("div", { class: "dt-tabs", role: "tablist" });
+    const buttons = {};
+    const panels = {};
+    const select = (key, focus) => {
+      lastDetailsTab = key;
+      tabs.forEach(([k]) => {
+        const on = k === key;
+        buttons[k].classList.toggle("active", on);
+        buttons[k].setAttribute("aria-selected", on ? "true" : "false");
+        buttons[k].tabIndex = on ? 0 : -1;
+        panels[k].style.display = on ? "" : "none";
+      });
+      if (focus) buttons[key].focus();
+      buttons[key].scrollIntoView({ inline: "center", block: "nearest" });
+    };
+    tabs.forEach(([key, label, count, nodes]) => {
+      const btn = h("button", { type: "button", class: "dt-tab", role: "tab" }, count ? [label, h("span", { class: "dt-count" }, toBnDigits(count))] : label);
+      btn.onclick = () => select(key);
+      buttons[key] = btn;
+      bar.appendChild(btn);
+      panels[key] = h("div", { class: "dt-panel", role: "tabpanel" }, nodes);
+    });
+    bar.onkeydown = (ev) => {
+      const keys = tabs.map(([k]) => k);
+      const i = keys.indexOf(lastDetailsTab);
+      if (ev.key === "ArrowRight") { ev.preventDefault(); select(keys[(i + 1) % keys.length], true); }
+      if (ev.key === "ArrowLeft") { ev.preventDefault(); select(keys[(i - 1 + keys.length) % keys.length], true); }
+    };
+    body.appendChild(bar);
+    tabs.forEach(([k]) => body.appendChild(panels[k]));
+    body._startTab = tabs.some(([k]) => k === lastDetailsTab) ? lastDetailsTab : "overview";
+    body._select = select;
   }
 
   const closeBtn = h("button", { class: "btn btn-outline" }, [icon("x", "small"), "বন্ধ করুন"]);
@@ -476,8 +514,11 @@ async function openUserDetails(id, opts = {}) {
     }, opts.onChanged || (() => {}));
     actions.push(editBtn);
   }
-  openModal({ title: u.label || "ইউজারের বিস্তারিত", body, actions });
+  const root = openModal({ title: u.label || "ইউজারের বিস্তারিত", body, actions });
+  const box = root.querySelector(".modal-box");
+  if (box) box.style.maxWidth = "720px"; // roomier than the default on a desktop
   closeBtn.onclick = closeModal;
+  if (body._select) body._select(body._startTab);
   refreshIcons();
 }
 
