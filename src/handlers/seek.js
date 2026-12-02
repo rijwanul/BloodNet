@@ -456,7 +456,7 @@ export async function handleSeekCallStatus(request, env) {
   const cannotReason = typeof body.cannotReason === "string" ? body.cannotReason.trim().slice(0, 100) : body.cannotReason;
 
   if (callId) {
-    const row = await env.DB.prepare("SELECT id, donor_id, blood_group, status FROM calls WHERE id = ? AND requester_id = ?").bind(callId, requester.id).first();
+    const row = await env.DB.prepare("SELECT id, donor_id, blood_group, status, cannot_reason, created_at, updated_at FROM calls WHERE id = ? AND requester_id = ?").bind(callId, requester.id).first();
     if (!row) return err("এন্ট্রি পাওয়া যায়নি অথবা আপনার নয়", 404);
     // A status given by callId (the seek list view, or a late update from the
     // /calls history page) can still land while this requester's KV lock for
@@ -466,7 +466,7 @@ export async function handleSeekCallStatus(request, env) {
     // is left alone (heldLock stays null).
     const kvLock = await getLock(env.KV, requester.id, row.blood_group);
     const heldLock = kvLock && kvLock.donorId === row.donor_id ? kvLock : null;
-    return applyCallStatus(env, requester, row.donor_id, row.id, row.status !== "pending", status, cannotReason, heldLock, false);
+    return applyCallStatus(env, requester, row.donor_id, row.id, row, status, cannotReason, heldLock, false);
   }
 
   const donor = await env.DB.prepare("SELECT * FROM users WHERE id = ? AND deleted = 0").bind(donorId).first();
@@ -484,13 +484,13 @@ export async function handleSeekCallStatus(request, env) {
   const lock = await findLockForDonor(env.KV, requester.id, donor.id, BLOOD_GROUPS);
   const existingCall = lock
     ? await env.DB
-        .prepare("SELECT id, status FROM calls WHERE requester_id = ? AND donor_id = ? ORDER BY created_at DESC LIMIT 1")
+        .prepare("SELECT id, status, cannot_reason, created_at, updated_at FROM calls WHERE requester_id = ? AND donor_id = ? ORDER BY created_at DESC LIMIT 1")
         .bind(requester.id, donor.id)
         .first()
     : null;
 
   if (existingCall) {
-    return applyCallStatus(env, requester, donor.id, existingCall.id, existingCall.status !== "pending", status, cannotReason, lock, false);
+    return applyCallStatus(env, requester, donor.id, existingCall.id, existingCall, status, cannotReason, lock, false);
   }
 
   // A status may only be given for a donor this requester was really
@@ -502,11 +502,11 @@ export async function handleSeekCallStatus(request, env) {
     const settings = await getSettings(env.DB);
     const pendingHours = Math.max(1, settingInt(settings, "pending_block_hours", 24));
     const pendingCall = await env.DB
-      .prepare("SELECT id FROM calls WHERE requester_id = ? AND donor_id = ? AND status = 'pending' AND created_at >= datetime('now', ?) ORDER BY created_at DESC LIMIT 1")
+      .prepare("SELECT id, status, cannot_reason, created_at, updated_at FROM calls WHERE requester_id = ? AND donor_id = ? AND status = 'pending' AND created_at >= datetime('now', ?) ORDER BY created_at DESC LIMIT 1")
       .bind(requester.id, donor.id, `-${pendingHours} hours`)
       .first();
     if (!pendingCall) return err("এই ডোনারের জন্য ষ্ট্যাটাস দেওয়া যাবে না", 403);
-    return applyCallStatus(env, requester, donor.id, pendingCall.id, false, status, cannotReason, null, false);
+    return applyCallStatus(env, requester, donor.id, pendingCall.id, pendingCall, status, cannotReason, null, false);
   }
 
   // Live lock but no call row yet (e.g. skipped before revealing the number,
@@ -524,7 +524,7 @@ export async function handleSeekCallStatus(request, env) {
     await env.DB.prepare("UPDATE users SET total_calls_made = total_calls_made + 1 WHERE id = ?").bind(requester.id).run();
     await env.DB.prepare("UPDATE users SET total_calls_received = total_calls_received + 1 WHERE id = ?").bind(donor.id).run();
   }
-  return applyCallStatus(env, requester, donor.id, ins.meta.last_row_id, false, status, cannotReason, lock, true);
+  return applyCallStatus(env, requester, donor.id, ins.meta.last_row_id, null, status, cannotReason, lock, true);
 }
 
 // Shared tail end: applies the eligibility side effects, sends the
@@ -532,10 +532,45 @@ export async function handleSeekCallStatus(request, env) {
 // skipRowWrite true means the caller already inserted the row itself (the
 // brand-new-call path above) so this only needs to act on side effects,
 // never write status again here; otherwise this UPDATEs the given row.
-async function applyCallStatus(env, requester, donorId, callRowId, isCorrection, status, cannotReason, lock, skipRowWrite) {
+// Statuses that pause the donor.
+const PAUSING_STATUSES = new Set(["cannot_donate", "can_donate"]);
+
+// "YYYY-MM-DD HH:MM:SS" (UTC, as stored) -> Date.
+function parseDbTime(s) {
+  return s ? new Date(String(s).replace(" ", "T") + "Z") : null;
+}
+
+// prev = the call row as it was before this status ({ status, cannot_reason,
+// created_at, updated_at }), or null for a brand-new row.
+//
+// Rules:
+//  - Submitting the same status again changes nothing.
+//  - A status only affects the donor (pause, SMS, Telegram, notification)
+//    within pending_block_hours (default 24) of the call. Later it is only
+//    saved in the requester's history, so an old call can't be used to pause
+//    a donor again months later.
+//  - The donor's SMS/Telegram goes out once per call, never on a correction.
+//  - A correction from a pausing status ("can / can't donate") to a
+//    non-pausing one turns the donor back ON, but only if their current
+//    pause is the one this call set.
+async function applyCallStatus(env, requester, donorId, callRowId, prev, status, cannotReason, lock, skipRowWrite) {
   const donor = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(donorId).first();
   const settings = await getSettings(env.DB);
   const waitMonths = settingInt(settings, "eligibility_wait_months", 3);
+  const prevStatus = prev ? prev.status : null;
+  const isCorrection = !!prevStatus && prevStatus !== "pending";
+
+  // Release the lock (conditional on holding it: a late status update must
+  // not wipe a lock another requester has since taken on the same donor).
+  const releaseLocks = () => Promise.all([
+    env.DB.prepare("UPDATE users SET locked_by_requester_id = NULL, lock_expires_at = NULL WHERE id = ? AND locked_by_requester_id = ?").bind(donor.id, requester.id).run(),
+    lock ? clearLock(env.KV, requester.id, lock.bloodGroup) : Promise.resolve(),
+  ]);
+
+  if (isCorrection && prevStatus === status && (prev.cannot_reason || null) === (cannotReason || null)) {
+    await releaseLocks();
+    return ok({ recorded: true, callId: callRowId, unchanged: true });
+  }
 
   if (!skipRowWrite) {
     await env.DB
@@ -544,8 +579,42 @@ async function applyCallStatus(env, requester, donorId, callRowId, isCorrection,
       .run();
   }
 
+  const windowHours = Math.max(1, settingInt(settings, "pending_block_hours", 24));
+  const calledAt = prev ? parseDbTime(prev.created_at) : null;
+  const withinWindow = !calledAt || Date.now() - calledAt.getTime() <= windowHours * 3600 * 1000;
+  if (!withinWindow) {
+    await Promise.all([
+      releaseLocks(),
+      logActivity(env.DB, {
+        actorUser: requester,
+        category: "call",
+        actionText: `${requester.mobile} → ${donor.mobile} কলের ষ্ট্যাটাস দেরিতে দিয়েছেন: ${statusLabel(status, cannotReason)} (শুধু হিস্টোরিতে সংরক্ষিত, ডোনারের উপর প্রভাব নেই)`,
+      }),
+    ]);
+    return ok({ recorded: true, callId: callRowId, historyOnly: true });
+  }
+
   const noteForDonor = `আপনাকে ${maskMobile(requester.mobile, settings)} কল করেছিলো। ষ্ট্যাটাস: ${statusLabel(status, cannotReason)}`;
   let eligibilityChanged = false;
+
+  // Undo this call's own pause when it is corrected to a non-pausing status.
+  if (isCorrection && PAUSING_STATUSES.has(prevStatus) && !PAUSING_STATUSES.has(status) && donor.eligibility_status === "snoozed") {
+    const setAt = parseDbTime(prev.updated_at);
+    const until = parseDbTime(donor.eligibility_snooze_until);
+    if (setAt && until) {
+      const expected = new Date(setAt.getTime());
+      expected.setMonth(expected.getMonth() + Math.max(1, waitMonths || 3));
+      if (Math.abs(until.getTime() - expected.getTime()) <= 10 * 60 * 1000) {
+        await env.DB
+          .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, pending_donation_prompt = 0, last_eligibility_change_note = ? WHERE id = ?")
+          .bind(noteForDonor, donor.id)
+          .run();
+        if (prevStatus === "can_donate") {
+          await env.DB.prepare("UPDATE users SET donors_managed_count = MAX(0, donors_managed_count - 1) WHERE id = ?").bind(requester.id).run();
+        }
+      }
+    }
+  }
 
   if (status === "no_answer" || status === "not_picked_up") {
     // Push to bottom of the eligible list instead of disturbing them again soon.
@@ -589,10 +658,11 @@ async function applyCallStatus(env, requester, donorId, callRowId, isCorrection,
     // The donor's eligibility was already updated above, so {state}/{toggle}
     // in this SMS reflect the new (paused) availability.
     // The same news on Telegram (own switch, own text), for a connected donor.
-    eligibilityChanged
+    // Only for the first status of a call, never for a correction.
+    eligibilityChanged && !isCorrection
       ? sendTelegramToUser(env, settings, { ...donor, eligibility_status: "snoozed" }, "call_status", { status: statusLabel(status, cannotReason) })
       : Promise.resolve(),
-    eligibilityChanged && settings.sms_enabled_eligibility_change_by_call !== "0"
+    eligibilityChanged && !isCorrection && settings.sms_enabled_eligibility_change_by_call !== "0"
       ? renderSmsTemplate(env.DB, settings, "sms_eligibility_change_by_call", donor.mobile, { status: statusLabel(status, cannotReason) }).then((msg) =>
           sendNotificationSms(env.DB, settings, donor.mobile, msg, "eligibility_change_by_call")
         )
@@ -601,8 +671,7 @@ async function applyCallStatus(env, requester, donorId, callRowId, isCorrection,
     // Conditional on holding the lock: a late status update (e.g. from call
     // history, after this requester's own lock expired) must not wipe a lock
     // another requester has since taken on the same donor.
-    env.DB.prepare("UPDATE users SET locked_by_requester_id = NULL, lock_expires_at = NULL WHERE id = ? AND locked_by_requester_id = ?").bind(donor.id, requester.id).run(),
-    lock ? clearLock(env.KV, requester.id, lock.bloodGroup) : Promise.resolve(),
+    releaseLocks(),
     ["no_answer", "not_picked_up", "cannot_donate", "can_donate"].includes(status) ? addNotification(env.DB, donor.id, "call_outcome", noteForDonor) : Promise.resolve(),
     logActivity(env.DB, {
       actorUser: requester,
