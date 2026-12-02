@@ -1,6 +1,6 @@
 import { ok, err, readJson, isValidBdMobile, genOtp, hashPassword, verifyPassword, nowIso } from "../lib/util.js";
 import { getSettings, settingInt } from "../lib/settings.js";
-import { storeOtp, verifyOtp, bumpWindowCounter } from "../lib/limits.js";
+import { storeOtp, verifyOtp, bumpWindowCounter, peekWindowCounter, resetWindowCounter } from "../lib/limits.js";
 import { dispatchOtp, sendNotificationSms, renderSmsTemplate } from "../lib/sms.js";
 import { createSessionCookie, clearSessionCookie, getCurrentUser, publicUserFields } from "../lib/authctx.js";
 import { logActivity } from "../lib/activity.js";
@@ -131,15 +131,36 @@ export async function handleLogin(request, env) {
   const password = body.password || "";
   if (!isValidBdMobile(mobile)) return err("সঠিক মোবাইল নাম্বার দিন");
 
+  // Wrong-password limits: per number (default 5 in 15 minutes) and per IP
+  // (default 20 in an hour). Only failures are counted, so a normal login
+  // costs no extra write; a blocked attempt costs one read.
+  const settings = await getSettings(env.DB);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const acctKey = `loginfail:${mobile}`;
+  const ipKey = `loginfailip:${ip}`;
+  const acctLimit = settingInt(settings, "login_fail_limit_account", 5);
+  const acctWindow = settingInt(settings, "login_fail_window_minutes", 15);
+  const ipLimit = settingInt(settings, "login_fail_limit_ip", 20);
+  for (const blocked of [await peekWindowCounter(env, acctKey, acctLimit), await peekWindowCounter(env, ipKey, ipLimit)]) {
+    if (blocked.blocked) {
+      const minutes = Math.max(1, Math.ceil(blocked.retryAfterSeconds / 60));
+      return err(`অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। ${minutes} মিনিট পর আবার চেষ্টা করুন, অথবা "পাসওয়ার্ড ভুলে গেছেন?" ব্যবহার করুন।`, 429, { retryAfterSeconds: blocked.retryAfterSeconds });
+    }
+  }
+  const failed = async (message) => {
+    await Promise.all([bumpWindowCounter(env, acctKey, acctLimit, acctWindow), bumpWindowCounter(env, ipKey, ipLimit, 60)]);
+    return err(message);
+  };
+
   await maybeBootstrapRootAdmin(env, mobile);
 
   const user = await env.DB.prepare("SELECT * FROM users WHERE mobile = ? AND deleted = 0").bind(mobile).first();
-  if (!user) return err("মোবাইল নাম্বার অথবা পাসওয়ার্ড সঠিক নয়");
+  if (!user) return failed("মোবাইল নাম্বার অথবা পাসওয়ার্ড সঠিক নয়");
   if (user.disabled) return err("এই একাউন্টটি নিষ্ক্রিয় করা হয়েছে");
   const validPw = await verifyPassword(password, user.password_hash);
-  if (!validPw) return err("মোবাইল নাম্বার অথবা পাসওয়ার্ড সঠিক নয়");
+  if (!validPw) return failed("মোবাইল নাম্বার অথবা পাসওয়ার্ড সঠিক নয়");
+  await resetWindowCounter(env, acctKey);
 
-  const settings = await getSettings(env.DB);
   const cookie = await createSessionCookie(user.id, request, env, settingInt(settings, "session_days", 90));
   await logActivity(env.DB, { actorUser: user, category: "account", actionText: "লগইন করেছেন" });
   return ok({ user: publicUserFields(user) }, { headers: { "Set-Cookie": cookie } });
