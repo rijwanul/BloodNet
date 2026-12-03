@@ -10,7 +10,8 @@
 //    only from this site (Lucide is self-hosted). Images may come from any
 //    https host because users and admins add logos and pictures by URL.
 //    static.cloudflareinsights.com is allowed only for Cloudflare Web
-//    Analytics, if it is ever turned on for the zone.
+//    Analytics, if it is ever turned on for the zone. gc.zgo.at and
+//    *.goatcounter.com are allowed for the GoatCounter visit counter.
 //  - frame-ancestors / X-Frame-Options: other sites cannot frame BloodNet
 //    (clickjacking); the developer page still frames /api-docs.html.
 //  - X-Content-Type-Options, Referrer-Policy, Permissions-Policy: no MIME
@@ -19,11 +20,11 @@
 
 export const APP_CSP = [
   "default-src 'self'",
-  "script-src 'self' https://static.cloudflareinsights.com",
+  "script-src 'self' https://static.cloudflareinsights.com https://gc.zgo.at",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://cloudflareinsights.com",
+  "connect-src 'self' https://cloudflareinsights.com https://*.goatcounter.com",
   "frame-src 'self'",
   "frame-ancestors 'self'",
   "base-uri 'self'",
