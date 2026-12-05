@@ -276,6 +276,7 @@ function renderBloodGroupStep(view, presetGroup) {
   view.classList.remove("view--wide");
   let selectedGroup = null;
   let lastCount = null;
+  let seekShareImageCache = null; // { group, file, at }: the last picture, reused for a few minutes
 
   const groupCard = h("div", { class: "card stack" });
   const shareBtn = h("button", { type: "button", class: "seek-share-btn", "aria-label": "শেয়ার করুন", style: "display:none" }, [icon("share-2")]);
@@ -345,6 +346,41 @@ function renderBloodGroupStep(view, presetGroup) {
     const copyMsg = `প্রি-ফিল মেসেজ কপি হয়েছে। এই লিংকে যারা ভিজিট করবে তাদের কাছে আগে থেকেই ${selectedGroup} রক্তের গ্রুপ নির্বাচিত থাকবে।`;
     await copyToClipboard(shareText, copyMsg);
 
+    // Logged-in people also share a picture of the donor list, drawn on this
+    // device (see seek-share-image.js). If it cannot be made for any reason,
+    // the share is text only, as before. Logged-out visitors never get one:
+    // the donor list is for logged-in people.
+    const group = selectedGroup;
+    let picture = null;
+    if (APP.user) {
+      const cached = seekShareImageCache;
+      if (cached && cached.group === group && Date.now() - cached.at < 10 * 60 * 1000) {
+        picture = cached.file;
+      } else {
+        toast("ছবি তৈরি হচ্ছে...");
+        try {
+          picture = await buildSeekShareImage(group, lastCount);
+          if (picture) seekShareImageCache = { group, file: picture, at: Date.now() };
+        } catch { picture = null; }
+      }
+    }
+
+    const canShareFile = !!(picture && navigator.share && navigator.canShare && navigator.canShare({ files: [picture] }));
+    if (canShareFile) {
+      try { await navigator.share({ files: [picture], text: shareText }); }
+      catch (e) {
+        // The share sheet only opens right after a tap. If building the picture took too long, one more tap shares it at once.
+        if (e && e.name === "NotAllowedError") toast("ছবি তৈরি হয়েছে - শেয়ার বাটনটি আবার চাপুন");
+      }
+      return;
+    }
+    if (picture) { // this browser cannot share pictures (e.g. desktop): save it so it can be attached
+      const a = h("a", { href: URL.createObjectURL(picture), download: picture.name });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("ছবি ডাউনলোড হয়েছে - মেসেজের সাথে যুক্ত করে পাঠান");
+    }
     if (navigator.share) {
       try { await navigator.share({ text: shareText }); } catch { /* user cancelled the share sheet - the link is already copied above regardless */ }
     }
