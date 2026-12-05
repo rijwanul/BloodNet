@@ -276,7 +276,7 @@ function renderBloodGroupStep(view, presetGroup) {
   view.classList.remove("view--wide");
   let selectedGroup = null;
   let lastCount = null;
-  let seekShareImageCache = null; // { group, file, at }: the last picture, reused for a few minutes
+  const seekShareImageCache = {}; // per blood group: { file, at, count } - reused for a few minutes while the donor count is unchanged
 
   const groupCard = h("div", { class: "card stack" });
   const shareBtn = h("button", { type: "button", class: "seek-share-btn", "aria-label": "শেয়ার করুন", style: "display:none" }, [icon("share-2")]);
@@ -353,14 +353,14 @@ function renderBloodGroupStep(view, presetGroup) {
     const group = selectedGroup;
     let picture = null;
     if (APP.user) {
-      const cached = seekShareImageCache;
-      if (cached && cached.group === group && Date.now() - cached.at < 10 * 60 * 1000) {
+      const cached = seekShareImageCache[group];
+      if (cached && cached.count === lastCount && Date.now() - cached.at < 10 * 60 * 1000) {
         picture = cached.file;
       } else {
         toast("ছবি তৈরি হচ্ছে...");
         try {
           picture = await buildSeekShareImage(group, lastCount);
-          if (picture) seekShareImageCache = { group, file: picture, at: Date.now() };
+          if (picture) seekShareImageCache[group] = { file: picture, at: Date.now(), count: lastCount };
         } catch { picture = null; }
       }
     }
