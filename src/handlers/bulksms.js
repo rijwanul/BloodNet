@@ -32,6 +32,7 @@ const PROMO_ON = `COALESCE(json_extract(u.message_prefs, '$.sms_all_off'), 0) = 
 //   promo: "on" (default: only people who can receive promotional SMS) | "any" (also those who switched it off; sending still skips them)
 //   role: "all" (default) | "donor" | "nondonor"
 //   bloodGroups: ["A+", ...]        eligibility: ["on","snoozed","off"] (donors only)
+//   onDays, onMode: with "on" ticked, only those ON for at least ("atleast") or for less than ("within") that many days
 //   locationId: a location, including the places under it
 export function buildFilter(f = {}) {
   const where = ["u.deleted = 0", "u.disabled = 0"];
@@ -42,7 +43,18 @@ export function buildFilter(f = {}) {
   const groups = (Array.isArray(f.bloodGroups) ? f.bloodGroups : []).filter(isValidBloodGroup);
   if (groups.length) { where.push(`u.blood_group IN (${groups.map(() => "?").join(",")})`); params.push(...groups); }
   const elig = (Array.isArray(f.eligibility) ? f.eligibility : []).filter((x) => ["on", "snoozed", "off"].includes(x));
-  if (elig.length) { where.push(`u.is_donor = 1 AND u.eligibility_status IN (${elig.map(() => "?").join(",")})`); params.push(...elig); }
+  // onDays + onMode narrow the "on" choice: "atleast" = continuously ON for at
+  // least that many days, "within" = turned ON during the last that many days.
+  const onDays = Math.min(3650, parseInt(f.onDays, 10) || 0);
+  if (elig.length && onDays > 0 && elig.includes("on")) {
+    const others = elig.filter((x) => x !== "on");
+    const cmp = f.onMode === "within" ? ">" : "<=";
+    const onPart = `(u.eligibility_status = 'on' AND u.on_since IS NOT NULL AND u.on_since ${cmp} datetime('now', ?))`;
+    params.push(`-${onDays} days`);
+    const otherPart = others.length ? ` OR u.eligibility_status IN (${others.map(() => "?").join(",")})` : "";
+    params.push(...others);
+    where.push(`u.is_donor = 1 AND (${onPart}${otherPart})`);
+  } else if (elig.length) { where.push(`u.is_donor = 1 AND u.eligibility_status IN (${elig.map(() => "?").join(",")})`); params.push(...elig); }
   const loc = parseInt(f.locationId, 10);
   if (loc) { where.push("(u.location_id = ? OR u.location_id IN (SELECT id FROM locations WHERE parent_id = ?))"); params.push(loc, loc); }
   return { where: where.join(" AND "), params };

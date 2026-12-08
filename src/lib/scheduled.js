@@ -167,7 +167,7 @@ export async function wakeExpiredSnoozes(db) {
   const r = await db
     .prepare(
       `UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL,
-         eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 1
+         eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, on_since = NULL, wake_sms_pending = 1
        WHERE is_donor = 1 AND eligibility_status = 'snoozed' AND eligibility_snooze_until IS NOT NULL
          AND eligibility_snooze_until <= datetime('now')`
     )
@@ -293,6 +293,21 @@ export async function runEligibilityReopenSweep(env, limit) {
   return used;
 }
 
+// users.on_since = when this donor's current continuous ON period started
+// (used by the bulk SMS "ON for X days" filter and the reminder). Every change
+// of availability clears it (the same places that reset the reminder counter);
+// here ON donors without one get it stamped. It is therefore accurate to within
+// one cron run, and for donors already ON it starts from the first run after
+// this feature was added.
+async function stampOnSince(db) {
+  await db
+    .prepare(
+      `UPDATE users SET on_since = datetime('now')
+       WHERE id IN (SELECT id FROM users WHERE eligibility_status = 'on' AND on_since IS NULL AND is_donor = 1 AND deleted = 0 LIMIT 200)`
+    )
+    .run();
+}
+
 // "Still ON" reminder: a donor who stays ON for a long time gets a short SMS
 // asking them to switch OFF if they are not ready to donate any more. Every
 // donor has their own clock (users.still_on_due_at):
@@ -348,6 +363,7 @@ export async function runStillOnReminderSweep(env, limit) {
 export async function runEligibilitySweeps(env) {
   const settings = await getSettings(env.DB);
   const budget = batchLimit(settings);
+  await stampOnSince(env.DB);
   let left = budget - (await runEligibilitySnoozeWakeSweep(env, budget));
   if (left > 0) left -= await runDonationReminderSweep(env, left);
   if (left > 0) left -= await runEligibilityReopenSweep(env, left);

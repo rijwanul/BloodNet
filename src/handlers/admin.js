@@ -305,7 +305,7 @@ export async function handleUserUpdate(request, env, id) {
     fields.push("eligibility_status = ?", "eligibility_snooze_until = ?", "eligibility_snooze_reason = ?");
     values.push("snoozed", until.toISOString().replace("T", " ").slice(0, 19), "এডমিন কর্তৃক স্থগিত");
   }
-  if (["on", "off", "snoozed"].includes(body.eligibilityStatus)) fields.push("still_on_due_at = NULL", "still_on_count = 0");
+  if (["on", "off", "snoozed"].includes(body.eligibilityStatus)) fields.push("still_on_due_at = NULL", "still_on_count = 0", "on_since = NULL");
   if (body.disabled !== undefined && !target.is_root_admin) { fields.push("disabled = ?"); values.push(body.disabled ? 1 : 0); }
   if (!fields.length && !mobileChange) return err("কোনো পরিবর্তন পাওয়া যায়নি");
   if (fields.length) {

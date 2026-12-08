@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS users (
   sms_notification_count INTEGER NOT NULL DEFAULT 0,          -- SMS sent to this number so far (everything except OTP and the stop notice)
   sms_notice_last_total  INTEGER NOT NULL DEFAULT 0,          -- sms_notification_count at the time the last "stop SMS" notice went out
   still_on_due_at TEXT DEFAULT NULL,                           -- when the next "still ON" reminder is due (stamped by the cron for ON donors, cleared whenever availability changes)
+  on_since TEXT DEFAULT NULL,                                  -- start of the current continuous ON period (stamped by the cron, cleared whenever availability changes)
   still_on_count INTEGER NOT NULL DEFAULT 0,                   -- "still ON" reminders sent while continuously ON
   eligibility_reminder_count INTEGER NOT NULL DEFAULT 0,      -- reminders sent in the current OFF period; reset when the donor turns ON or deliberately turns OFF
   wake_sms_pending       INTEGER NOT NULL DEFAULT 0,          -- 1 = a pause ended by itself and the "ON again" SMS is still to be sent (claimed atomically before sending)
@@ -129,6 +130,7 @@ CREATE TABLE IF NOT EXISTS calls (
   created_at     TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE INDEX IF NOT EXISTS idx_users_on_since ON users(eligibility_status, on_since);
 CREATE INDEX IF NOT EXISTS idx_users_still_on ON users(eligibility_status, still_on_due_at);
 CREATE INDEX IF NOT EXISTS idx_calls_requester ON calls(requester_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_calls_donor ON calls(donor_id, created_at DESC);

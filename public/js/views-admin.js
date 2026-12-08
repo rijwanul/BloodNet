@@ -1488,7 +1488,7 @@ ViewsAdmin.smsAnalytics = async function (view) {
 ViewsAdmin.bulkSms = async function (view) {
   const content = adminPage(view, "বাল্ক এসএমএস", "/admin/bulk-sms");
   const CHUNK = 90;
-  const filters = { role: "all", bloodGroups: [], eligibility: [], locationId: "" };
+  const filters = { role: "all", bloodGroups: [], eligibility: [], locationId: "", onDays: "", onMode: "atleast" };
   const sel = { mode: "all", excluded: new Set(), included: new Set() };   // all = everyone matching minus excluded; ids = only the ones ticked
   let info = { total: 0, optedOut: 0, sendable: 0, users: [], hasMore: false, promotionalEnabled: true };
   let offset = 0;
@@ -1521,6 +1521,19 @@ ViewsAdmin.bulkSms = async function (view) {
   };
   multi("রক্তের গ্রুপ", "bloodGroups", ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((g) => [g, g]), 4);
   multi("এলিজিবিলিটি (ডোনারদের)", "eligibility", [["on", "ON"], ["snoozed", "সাময়িক বন্ধ"], ["off", "OFF"]], 3);
+  // Shown only while "ON" is ticked above.
+  const onDaysInput = h("input", { type: "number", min: "1", max: "3650", placeholder: "যেমন ৩০", style: "max-width:110px" });
+  const onModeSel = h("select", {}, [h("option", { value: "atleast" }, "কমপক্ষে এত দিন ধরে ON আছেন"), h("option", { value: "within" }, "গত এত দিনের মধ্যে ON হয়েছেন")]);
+  onDaysInput.oninput = () => { filters.onDays = onDaysInput.value; clearTimeout(onDaysInput._t); onDaysInput._t = setTimeout(reload, 400); };
+  onModeSel.onchange = () => { filters.onMode = onModeSel.value; if (filters.onDays) reload(); };
+  const onRow = h("div", { class: "field", style: "display:none" }, [
+    h("label", {}, "ON থাকার সময়"),
+    h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;align-items:center" }, [onModeSel, onDaysInput, h("span", {}, "দিন")]),
+    h("div", { class: "field-hint" }, "ফাঁকা রাখলে সময় ধরা হবে না। শুধু এই সুবিধা চালুর পর থেকে ON থাকার সময় গোনা হয়েছে।"),
+  ]);
+  fCard.appendChild(onRow);
+  const syncOnRow = () => { onRow.style.display = filters.eligibility.includes("on") ? "" : "none"; };
+  fCard.querySelectorAll(".choice-grid").forEach((g) => { if (g.textContent.includes("সাময়িক বন্ধ")) g.addEventListener("click", syncOnRow); });
   const locSelect = h("select", {}, [h("option", { value: "" }, "সব এলাকা")]);
   locSelect.onchange = () => { filters.locationId = locSelect.value; reload(); };
   fCard.appendChild(h("div", { class: "field" }, [h("label", {}, "এলাকা (এর অধীনের এলাকাসহ)"), locSelect]));
