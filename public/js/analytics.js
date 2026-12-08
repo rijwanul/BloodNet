@@ -2,7 +2,7 @@
 // subdomain is counted separately. Kept in its own file because the security
 // policy does not allow inline scripts.
 //
-// Replace user123 with your GoatCounter code.
+// The GoatCounter code of this project is user123 (see GOATCOUNTER_URL below).
 (function () {
   var GOATCOUNTER_URL = 'https://user123.goatcounter.com/count';
 
