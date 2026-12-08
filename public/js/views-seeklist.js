@@ -53,6 +53,22 @@ function slLastDonationText(d) {
   return rel ? `${rel} (${bnDate(d.lastDonationDate)})` : bnDate(d.lastDonationDate);
 }
 
+// "কল ধরেননি। (10:08pm; ১০ জুন)" - year only when it is not the current one.
+function slLastCallText(d) {
+  const c = d.lastCall;
+  if (!c || !c.at) return "";
+  const t = slParseUtc(c.at);
+  if (isNaN(t)) return c.text;
+  const dt = new Date(t);
+  let hr = dt.getHours();
+  const ampm = hr >= 12 ? "pm" : "am";
+  hr = hr % 12 || 12;
+  const time = `${hr}:${String(dt.getMinutes()).padStart(2, "0")}${ampm}`;
+  let date = `${toBnDigits(dt.getDate())} ${BN_MONTHS[dt.getMonth()]}`;
+  if (dt.getFullYear() !== new Date().getFullYear()) date += `, ${toBnDigits(dt.getFullYear())}`;
+  return `${c.text}। (${time}; ${date})`;
+}
+
 function slSecondsUntilStatusReady(call) {
   const timer = (APP.settings && APP.settings.callStatusTimerSeconds) || 20;
   const t = slParseUtc(call.createdAt);
@@ -212,7 +228,7 @@ function slRenderRows(ctx, res) {
     box.appendChild(slEmptyCard(ctx, res.externalSources));
     return;
   }
-  const head = h("div", { class: "dl-head", role: "row" }, ["ডোনার", "গ্রুপ", "সংক্ষিপ্ত ঠিকানা", "সর্বশেষ রক্তদান", "নোট", ""].map((t) => h("div", { role: "columnheader" }, t)));
+  const head = h("div", { class: "dl-head", role: "row" }, ["ডোনার", "গ্রুপ", "সংক্ষিপ্ত ঠিকানা", "সর্বশেষ রক্তদান", "সর্বশেষ কল", "নোট", ""].map((t) => h("div", { role: "columnheader" }, t)));
   box.appendChild(head);
   donors.forEach((d) => slAppendRow(ctx, d));
 }
@@ -235,7 +251,7 @@ function slAppendRow(ctx, d) {
   // rows had been removed); the empty-state card is replaced in that case.
   if (!box.querySelector(".dl-head")) {
     box.innerHTML = "";
-    box.appendChild(h("div", { class: "dl-head", role: "row" }, ["ডোনার", "গ্রুপ", "সংক্ষিপ্ত ঠিকানা", "সর্বশেষ রক্তদান", "নোট", ""].map((t) => h("div", { role: "columnheader" }, t))));
+    box.appendChild(h("div", { class: "dl-head", role: "row" }, ["ডোনার", "গ্রুপ", "সংক্ষিপ্ত ঠিকানা", "সর্বশেষ রক্তদান", "সর্বশেষ কল", "নোট", ""].map((t) => h("div", { role: "columnheader" }, t))));
   }
   const row = h("div", { class: "dl-row", role: "row", "data-id": String(d.id) });
 
@@ -252,6 +268,14 @@ function slAppendRow(ctx, d) {
   };
   row.appendChild(textCell("address", "সংক্ষিপ্ত ঠিকানা", d.addressSummary));
   row.appendChild(textCell("last", "সর্বশেষ রক্তদান", slLastDonationText(d)));
+  const lastCallText = slLastCallText(d);
+  const callCell = textCell("lastcall", "সর্বশেষ কল", lastCallText);
+  if (lastCallText && d.username) {
+    const clamp = callCell.firstChild;
+    clamp.textContent = "";
+    clamp.appendChild(h("a", { href: `/${d.username}#calls`, "data-link": "", class: "dl-lastcall__link" }, lastCallText));
+  }
+  row.appendChild(callCell);
   row.appendChild(textCell("note", "নোট", d.note));
 
   const { btn, label } = slCallButton();

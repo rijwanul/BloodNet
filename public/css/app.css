@@ -509,14 +509,15 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
 .dl-cell { min-width: 0; font-size: 0.92rem; overflow-wrap: anywhere; }
 .dl-cell--name { grid-column: 1; display: flex; align-items: center; gap: 10px; }
 .dl-cell--group { grid-column: 2; }
-.dl-cell--address, .dl-cell--last, .dl-cell--note, .dl-cell--action { grid-column: 1 / -1; }
+.dl-cell--address, .dl-cell--last, .dl-cell--lastcall, .dl-cell--note, .dl-cell--action { grid-column: 1 / -1; }
 /* Card look: "label: text" lines. The label is a flex item beside the text so
    the text column can be clamped to 2 lines (a -webkit-box clamp would push a
    label inside the same box onto its own line). Long texts open in full in the
    donor sheet (tap the name). */
-.dl-cell--address, .dl-cell--last, .dl-cell--note { display: flex; align-items: baseline; gap: 6px; }
+.dl-cell--address, .dl-cell--last, .dl-cell--lastcall, .dl-cell--note { display: flex; align-items: baseline; gap: 6px; }
 .dl-cell[data-label]::before { content: attr(data-label) ":"; flex: none; font-weight: 600; color: var(--ink-soft); }
 .dl-cell.is-empty { display: none; }
+.dl-lastcall__link, .dl-lastcall__link:hover { color: inherit; text-decoration: none; }
 .dl-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; flex: 1 1 auto; }
 .dl-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--surface-2); border: 2px solid var(--primary-tint); }
 .dl-name { min-width: 0; }
@@ -549,14 +550,14 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
   .dl { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
   .dl-head, .dl-row {
     display: grid; align-items: center; column-gap: 14px;
-    grid-template-columns: minmax(190px, 1.6fr) 64px minmax(120px, 1.3fr) minmax(130px, 1.1fr) minmax(130px, 1.4fr) 110px;
+    grid-template-columns: minmax(190px, 1.6fr) 64px minmax(120px, 1.3fr) minmax(120px, 1fr) minmax(130px, 1.1fr) minmax(110px, 1.2fr) 110px;
   }
   .dl-head { padding: 10px 14px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 0.78rem; font-weight: 700; color: var(--ink-soft); }
   .dl-row { margin: 0; padding: 12px 14px; border: none; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
   .dl-row:last-child { border-bottom: none; }
   .dl-row.is-removing { border-bottom-width: 0; }
-  .dl-cell--name, .dl-cell--group, .dl-cell--address, .dl-cell--last, .dl-cell--note, .dl-cell--action { grid-column: auto; }
-  .dl-cell--address, .dl-cell--last, .dl-cell--note { display: block; }
+  .dl-cell--name, .dl-cell--group, .dl-cell--address, .dl-cell--last, .dl-cell--lastcall, .dl-cell--note, .dl-cell--action { grid-column: auto; }
+  .dl-cell--address, .dl-cell--last, .dl-cell--lastcall, .dl-cell--note { display: block; }
   .dl-cell[data-label]::before { content: none; }
   .dl-cell.is-empty { display: block; color: var(--ink-soft); }
   .dl-call-btn { width: auto; padding: 8px 12px; font-size: 0.85rem; }

@@ -1,4 +1,5 @@
 import { seekSources } from "../lib/resources.js";
+import { statusLabel } from "../lib/callLabels.js";
 // Seek LIST view (তালিকা ভিউ): shows up to maxPages x 10 eligible donors of a
 // blood group at once (cards on mobile, a table on desktop) so a patient can
 // scan area/last-donation/note and pick a donor, instead of being shown one
@@ -144,7 +145,34 @@ async function rowsFor(env, ids, settings) {
   if (!ids.length) return [];
   const { results } = await env.DB.prepare(`${DONOR_WITH_COUNT_SQL} WHERE u.id IN (${inPlaceholders(ids)})`).bind(...ids).all();
   const byId = new Map(results.map((r) => [r.id, r]));
-  return ids.map((id) => byId.get(id)).filter(Boolean).map((d) => donorPublicShape(d, settings));
+  const lastCalls = await lastCallsFor(env.DB, ids);
+  return ids.map((id) => byId.get(id)).filter(Boolean).map((d) => {
+    const shaped = donorPublicShape(d, settings);
+    shaped.lastCall = lastCalls.get(d.id) || null;
+    return shaped;
+  });
+}
+
+// Latest call that got a real outcome (pending / skipped / not_called are
+// left out) per donor, one query for the whole page.
+async function lastCallsFor(db, ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const { results } = await db
+    .prepare(
+      `SELECT c.donor_id, c.status, c.created_at
+       FROM calls c
+       WHERE c.id IN (
+         SELECT (SELECT c2.id FROM calls c2
+                 WHERE c2.donor_id = u.id AND c2.status IN ('no_answer','not_picked_up','cannot_donate','can_donate')
+                 ORDER BY c2.created_at DESC, c2.id DESC LIMIT 1)
+         FROM users u WHERE u.id IN (${inPlaceholders(ids)})
+       )`
+    )
+    .bind(...ids)
+    .all();
+  for (const r of results) out.set(r.donor_id, { text: statusLabel(r.status), at: r.created_at });
+  return out;
 }
 
 // -------------------------------------------------------- pending calls

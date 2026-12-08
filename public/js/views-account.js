@@ -457,7 +457,8 @@ ViewsAccount.profile = async function (view) {
     if (key === "other") renderOtherTab(body, profile);
   }
   Object.keys(tabBtns).forEach((key) => (tabBtns[key].onclick = () => setTab(key)));
-  setTab(tabDefs[0][0]);
+  const hashKey = location.hash.slice(1);
+  setTab(tabDefs.some(([k]) => k === hashKey) ? hashKey : tabDefs[0][0]);
 };
 
 function renderInfoTab(body, profile) {
