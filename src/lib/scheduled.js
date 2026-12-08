@@ -167,7 +167,7 @@ export async function wakeExpiredSnoozes(db) {
   const r = await db
     .prepare(
       `UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL,
-         eligibility_reminder_count = 0, wake_sms_pending = 1
+         eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 1
        WHERE is_donor = 1 AND eligibility_status = 'snoozed' AND eligibility_snooze_until IS NOT NULL
          AND eligibility_snooze_until <= datetime('now')`
     )
@@ -293,6 +293,56 @@ export async function runEligibilityReopenSweep(env, limit) {
   return used;
 }
 
+// "Still ON" reminder: a donor who stays ON for a long time gets a short SMS
+// asking them to switch OFF if they are not ready to donate any more. Every
+// donor has their own clock (users.still_on_due_at):
+//  - an ON donor with no clock yet gets one stamped here (now + gap days), so
+//    switching the feature on never sends a backlog all at once;
+//  - every change of availability clears the clock and the counter (all the
+//    places that reset eligibility_reminder_count), so it restarts when the
+//    donor turns ON again and a donor who turns OFF is left alone;
+//  - when the clock is due the SMS goes out (up to still_on_reminder_max times
+//    in one continuous ON period), then the clock moves on by gap days.
+// The partial reads stay small: both queries use idx_users_still_on.
+export async function runStillOnReminderSweep(env, limit) {
+  const settings = await getSettings(env.DB);
+  const smsOn = settings.sms_enabled_still_on_reminder !== "0";
+  const maxReminders = settingInt(settings, "still_on_reminder_max", 5);
+  if (!smsOn || maxReminders <= 0) return 0;
+  const gapDays = Math.max(1, settingInt(settings, "still_on_reminder_gap_days", 30));
+
+  await env.DB
+    .prepare(
+      `UPDATE users SET still_on_due_at = datetime('now', '+' || ? || ' days')
+       WHERE id IN (SELECT id FROM users WHERE eligibility_status = 'on' AND still_on_due_at IS NULL AND is_donor = 1 AND deleted = 0 LIMIT 200)`
+    )
+    .bind(gapDays)
+    .run();
+
+  const { results } = await env.DB
+    .prepare(
+      `SELECT id, mobile FROM users
+       WHERE eligibility_status = 'on' AND still_on_due_at IS NOT NULL AND still_on_due_at <= datetime('now')
+         AND is_donor = 1 AND deleted = 0 AND still_on_count < ?
+         AND ${notOptedOut("still_on_reminder")}
+       ORDER BY still_on_due_at LIMIT ?`
+    )
+    .bind(maxReminders, limit || batchLimit(settings))
+    .all();
+
+  for (const donor of results) {
+    const msg = await renderSmsTemplate(env.DB, settings, "sms_still_on_reminder", donor.mobile);
+    const r = await sendNotificationSms(env.DB, settings, donor.mobile, msg, "still_on_reminder");
+    // The clock moves on whether or not the send worked, so a provider outage
+    // does not cause a retry burst; only a real send is counted.
+    await env.DB
+      .prepare("UPDATE users SET still_on_due_at = datetime('now', '+' || ? || ' days'), still_on_count = still_on_count + ? WHERE id = ?")
+      .bind(gapDays, r.sent ? 1 : 0, donor.id)
+      .run();
+  }
+  return results.length;
+}
+
 // One cron entry point for both eligibility SMS jobs, sharing one per-run
 // budget so a single invocation stays inside the Free plan's subrequest limit.
 export async function runEligibilitySweeps(env) {
@@ -300,5 +350,6 @@ export async function runEligibilitySweeps(env) {
   const budget = batchLimit(settings);
   let left = budget - (await runEligibilitySnoozeWakeSweep(env, budget));
   if (left > 0) left -= await runDonationReminderSweep(env, left);
-  if (left > 0) await runEligibilityReopenSweep(env, left);
+  if (left > 0) left -= await runEligibilityReopenSweep(env, left);
+  if (left > 0) await runStillOnReminderSweep(env, left);
 }

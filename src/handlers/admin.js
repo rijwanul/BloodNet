@@ -305,6 +305,7 @@ export async function handleUserUpdate(request, env, id) {
     fields.push("eligibility_status = ?", "eligibility_snooze_until = ?", "eligibility_snooze_reason = ?");
     values.push("snoozed", until.toISOString().replace("T", " ").slice(0, 19), "এডমিন কর্তৃক স্থগিত");
   }
+  if (["on", "off", "snoozed"].includes(body.eligibilityStatus)) fields.push("still_on_due_at = NULL", "still_on_count = 0");
   if (body.disabled !== undefined && !target.is_root_admin) { fields.push("disabled = ?"); values.push(body.disabled ? 1 : 0); }
   if (!fields.length && !mobileChange) return err("কোনো পরিবর্তন পাওয়া যায়নি");
   if (fields.length) {
@@ -496,6 +497,7 @@ export async function handleSmsSettingsGet(request, env) {
     sms_donation_reminder: settings.sms_donation_reminder,
     sms_eligibility_reopened: settings.sms_eligibility_reopened,
     sms_eligibility_unknown_date: settings.sms_eligibility_unknown_date,
+    sms_still_on_reminder: settings.sms_still_on_reminder,
     sms_stop_notice: settings.sms_stop_notice,
     sms_mobile_changed: settings.sms_mobile_changed || DEFAULT_SMS_MOBILE_CHANGED,
     sms_stop_notice_threshold: settings.sms_stop_notice_threshold || "20",
@@ -512,6 +514,9 @@ export async function handleSmsSettingsGet(request, env) {
     sms_enabled_donation_reminder: settings.sms_enabled_donation_reminder !== "0",
     sms_enabled_eligibility_reopened: settings.sms_enabled_eligibility_reopened !== "0",
     sms_enabled_eligibility_unknown_date: settings.sms_enabled_eligibility_unknown_date === "1",
+    sms_enabled_still_on_reminder: settings.sms_enabled_still_on_reminder !== "0",
+    still_on_reminder_gap_days: settings.still_on_reminder_gap_days || "30",
+    still_on_reminder_max: settings.still_on_reminder_max || "5",
     eligibility_reopen_delay_days: settings.eligibility_reopen_delay_days || "15",
     eligibility_reopen_repeat_days: settings.eligibility_reopen_repeat_days || "15",
     eligibility_reminder_max: settings.eligibility_reminder_max || "3",
@@ -530,11 +535,11 @@ export async function handleSmsSettingsUpdate(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");
   if (resp) return resp;
   const body = await readJson(request);
-  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_stop_notice", "sms_mobile_changed", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
+  const allowed = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_still_on_reminder", "sms_stop_notice", "sms_mobile_changed", "manual_otp", "greensms_api_key", "sms_over_limit_otp_message"];
   const patch = {};
   for (const k of allowed) if (typeof body[k] === "string") patch[k] = body[k];
   if (body.otp_test_mode !== undefined) patch.otp_test_mode = body.otp_test_mode ? "1" : "0";
-  for (const k of ["sms_enabled_account_created_self", "sms_enabled_account_created_import", "sms_enabled_otp", "sms_enabled_password_reset", "sms_enabled_eligibility_change_by_call", "sms_enabled_donation_reminder", "sms_enabled_eligibility_reopened", "sms_enabled_stop_notice", "sms_enabled_promotional"]) {
+  for (const k of ["sms_enabled_account_created_self", "sms_enabled_account_created_import", "sms_enabled_otp", "sms_enabled_password_reset", "sms_enabled_eligibility_change_by_call", "sms_enabled_donation_reminder", "sms_enabled_eligibility_reopened", "sms_enabled_still_on_reminder", "sms_enabled_stop_notice", "sms_enabled_promotional"]) {
     if (body[k] !== undefined) patch[k] = body[k] ? "1" : "0";
   }
   // The unknown-date reminder is OFF by default. Its clock starts the moment
@@ -551,6 +556,8 @@ export async function handleSmsSettingsUpdate(request, env) {
     if (body[k] !== undefined) patch[k] = String(Math.max(0, parseInt(body[k], 10) || 0));
   }
   if (body.sms_stop_notice_threshold !== undefined) patch.sms_stop_notice_threshold = String(Math.max(0, parseInt(body.sms_stop_notice_threshold, 10) || 0));
+  if (body.still_on_reminder_gap_days !== undefined) patch.still_on_reminder_gap_days = String(Math.max(1, parseInt(body.still_on_reminder_gap_days, 10) || 30));
+  if (body.still_on_reminder_max !== undefined) patch.still_on_reminder_max = String(Math.max(0, parseInt(body.still_on_reminder_max, 10) || 0));
   if (body.eligibility_reminder_max !== undefined) patch.eligibility_reminder_max = String(Math.max(0, parseInt(body.eligibility_reminder_max, 10) || 0));
   if (body.sms_batch_per_run !== undefined) patch.sms_batch_per_run = String(Math.min(30, Math.max(1, parseInt(body.sms_batch_per_run, 10) || 4)));
   if (body.sms_daily_limit_user_initiated !== undefined) patch.sms_daily_limit_user_initiated = String(Math.max(0, parseInt(body.sms_daily_limit_user_initiated, 10) || 0));
@@ -563,7 +570,7 @@ export async function handleSmsSettingsUpdate(request, env) {
   return ok({ updated: true });
 }
 
-const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_stop_notice", "sms_mobile_changed"];
+const SMS_TEMPLATE_KEYS = ["sms_account_created_self", "sms_account_created_import", "sms_otp", "sms_password_reset_by_admin", "sms_eligibility_change_by_call", "sms_donation_reminder", "sms_eligibility_reopened", "sms_eligibility_unknown_date", "sms_still_on_reminder", "sms_stop_notice", "sms_mobile_changed"];
 
 export async function handleSmsTest(request, env) {
   const { user: admin, resp } = await requirePerm(request, env, "manage_sms_settings");

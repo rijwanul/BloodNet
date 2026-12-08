@@ -22,6 +22,8 @@ export const SMS_PREF_TYPES = [
     label: "ON করার রিমাইন্ডার", hint: "সাময়িক বিরতি শেষ হলে, অথবা অনেকদিন OFF থাকলে" },
   { key: "eligibility_unknown_date", typeKeys: ["eligibility_unknown_date"], adminKey: "sms_enabled_eligibility_unknown_date", adminDefaultOn: false, donorOnly: true,
     label: "শেষ রক্তদানের তারিখ আপডেট রিমাইন্ডার", hint: "শেষ রক্তদানের তারিখ জানা না থাকলে" },
+  { key: "still_on_reminder", typeKeys: ["still_on_reminder"], adminKey: "sms_enabled_still_on_reminder", adminDefaultOn: true, donorOnly: true,
+    label: "এখনো ON আছেন রিমাইন্ডার", hint: "অনেকদিন ধরে ON থাকলে, প্রস্তুত না থাকলে OFF করার জন্য" },
   // Not shown to users (their account already exists, so they can never get
   // this SMS again). The master "all SMS off" switch still covers it.
   { key: "account_created", typeKeys: ["account_created_self", "account_created_import"], adminKey: null, adminDefaultOn: true, hidden: true,

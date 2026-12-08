@@ -61,7 +61,7 @@ export async function handleProfileMe(request, env, ctx) {
   // profile right as their "সময় শেষ" countdown hits zero would still see
   // themselves as snoozed until someone else happened to search nearby.
   if (user.is_donor && user.eligibility_status === "snoozed" && user.eligibility_snooze_until && user.eligibility_snooze_until <= nowIso()) {
-    await env.DB.prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_reminder_count = 0, wake_sms_pending = 1 WHERE id = ?").bind(user.id).run();
+    await env.DB.prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 1 WHERE id = ?").bind(user.id).run();
     if (ctx && ctx.waitUntil) ctx.waitUntil(sendPendingWakeSms(env, 3));
     user = { ...user, eligibility_status: "on", eligibility_snooze_until: null, eligibility_snooze_reason: null };
   }
@@ -191,7 +191,7 @@ export async function handleBecomeDonor(request, env) {
   await env.DB
     .prepare(
       `UPDATE users SET is_donor = 1, blood_group = ?, last_donation_date = ?, address_summary = ?, location_id = ?,
-       eligibility_status = ?, eligibility_snooze_until = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?`
+       eligibility_status = ?, eligibility_snooze_until = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?`
     )
     .bind(
       body.bloodGroup,
@@ -458,7 +458,7 @@ export async function handlePublicProfile(request, env, slug, ctx) {
   // already expired, just because no unrelated /seek search happened to
   // trigger the general sweep yet.
   if (user.is_donor && user.eligibility_status === "snoozed" && user.eligibility_snooze_until && user.eligibility_snooze_until <= nowIso()) {
-    await env.DB.prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_reminder_count = 0, wake_sms_pending = 1 WHERE id = ?").bind(user.id).run();
+    await env.DB.prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 1 WHERE id = ?").bind(user.id).run();
     if (ctx && ctx.waitUntil) ctx.waitUntil(sendPendingWakeSms(env, 3));
     user = { ...user, eligibility_status: "on", eligibility_snooze_until: null, eligibility_snooze_reason: null };
   }
