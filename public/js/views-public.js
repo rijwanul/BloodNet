@@ -1003,7 +1003,10 @@ ViewsPublic.publicProfile = async function (view, slug) {
       tabStrip.appendChild(btn);
     });
     tabCard.appendChild(tabStrip);
-    bodyWrap.appendChild(sections[0].content);
+    // "#calls" in the URL (from the donor list) opens that tab directly.
+    const startIdx = Math.max(0, sections.findIndex((s) => s.key === location.hash.slice(1)));
+    tabStrip.querySelectorAll(".profile-tabs__btn").forEach((b, i) => b.classList.toggle("is-active", i === startIdx));
+    bodyWrap.appendChild(sections[startIdx].content);
     tabCard.appendChild(bodyWrap);
     view.appendChild(tabCard);
   }

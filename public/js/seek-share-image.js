@@ -6,11 +6,12 @@
 
 const SHARE_IMG = { W: 900, PAD: 20, SCALE: 2, MAX_ROWS: 10, ROW_H: 72, HEAD_H: 40 };
 const SHARE_COLS = [
-  { key: "donor", label: "ডোনার", w: 250 },
-  { key: "group", label: "গ্রুপ", w: 70 },
-  { key: "address", label: "সংক্ষিপ্ত ঠিকানা", w: 210 },
-  { key: "last", label: "সর্বশেষ রক্তদান", w: 190 },
-  { key: "note", label: "নোট", w: 140 },
+  { key: "donor", label: "ডোনার", w: 214 },
+  { key: "group", label: "গ্রুপ", w: 66 },
+  { key: "address", label: "সংক্ষিপ্ত ঠিকানা", w: 170 },
+  { key: "last", label: "সর্বশেষ রক্তদান", w: 150 },
+  { key: "lastcall", label: "সর্বশেষ কল", w: 150 },
+  { key: "note", label: "নোট", w: 110 },
 ];
 const SHARE_SANS = '"Noto Sans Bengali", "Noto Sans", Arial, sans-serif';
 const SHARE_SERIF = '"Noto Serif Bengali", "Noto Serif", Georgia, serif';
@@ -192,13 +193,13 @@ async function buildSeekShareImage(group, knownCount) {
     c.fillText(d.bloodGroup, colX + 14 + 11, y + ROW_H / 2 + 4.5);
     colX += SHARE_COLS[1].w;
 
-    // address, last donation, note (two lines each at most)
-    const cells = [d.addressSummary, slLastDonationText(d), d.note];
-    for (let k = 0; k < 3; k++) {
+    // address, last donation, last call, note (two lines each, three for the call)
+    const cells = [d.addressSummary, slLastDonationText(d), slLastCallText(d), d.note];
+    for (let k = 0; k < 4; k++) {
       const col = SHARE_COLS[2 + k];
       c.font = `400 13px ${SHARE_SANS}`;
       c.fillStyle = cells[k] ? "#201a18" : "#a89d97";
-      const lines = cells[k] ? shareWrap(c, cells[k], col.w - 24, 2) : ["-"];
+      const lines = cells[k] ? shareWrap(c, cells[k], col.w - 24, k === 2 ? 3 : 2) : ["-"];
       let ly = y + (ROW_H - lines.length * 18) / 2 + 13;
       lines.forEach((ln) => { c.fillText(ln, colX + 14, ly); ly += 18; });
       colX += col.w;
