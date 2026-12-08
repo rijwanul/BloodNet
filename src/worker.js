@@ -10,6 +10,7 @@ import * as me from "./handlers/me.js";
 import * as donor from "./handlers/donor.js";
 import * as profile from "./handlers/profile.js";
 import * as calls from "./handlers/calls.js";
+import * as pendingpopup from "./handlers/pendingpopup.js";
 import * as admin from "./handlers/admin.js";
 import * as telegram from "./handlers/telegram.js";
 import * as resources from "./handlers/resources.js";
@@ -367,6 +368,8 @@ async function routeApi(request, env, path, ctx) {
   if (seg[1] === "resources" && seg[2] && method === "DELETE") return resources.handleResourceDelete(request, env, parseInt(seg[2], 10));
 
   // ---- CALLS ----
+  if (path === "/api/calls/pending-popup" && method === "GET") return pendingpopup.handlePendingPopup(request, env);
+  if (path === "/api/calls/pending-popup/close" && method === "POST") return pendingpopup.handlePendingPopupClose(request, env);
   if (path === "/api/calls/history" && method === "GET") return calls.handleCallHistory(request, env);
   if (path === "/api/calls/received-summary" && method === "GET") return calls.handleReceivedCallsSummary(request, env);
 
