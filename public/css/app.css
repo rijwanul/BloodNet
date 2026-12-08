@@ -543,6 +543,10 @@ details[open] > .stat-see-more-toggle::before { transform: rotate(90deg); }
 .sheet__header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px; position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--line); }
 .sheet__header h3 { margin: 0; font-size: 1.05rem; }
 .sheet__body { padding: 16px 18px 6px; }
+/* pending-calls pop-up */
+.pp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pp-row__info { min-width: 0; }
+.pp-later { margin-top: 14px; }
 @keyframes sheetUp { from { transform: translateY(28px); opacity: 0.6; } to { transform: none; opacity: 1; } }
 
 @media (min-width: 900px) {

@@ -251,6 +251,8 @@ async function doLogout() {
   _loggingOut = true;
   document.cookie = "bnetv2_snooze_pending=; path=/; max-age=0; SameSite=Lax";
   APP.user = null;
+  PendingPopup.checked = false;
+  PendingPopup.remove();
   APP.moreFlags = null;
   renderTopbar();
   renderBottomNav("/");
@@ -261,6 +263,10 @@ async function doLogout() {
 window.doLogout = doLogout;
 
 async function route() {
+  try { await routeInner(); } finally { PendingPopup.check(); }
+}
+
+async function routeInner() {
   const view = document.getElementById("view");
   view.classList.remove("view--wide"); // only the seek list view widens it (SeekList.start)
   const path = location.pathname.replace(/\/+$/, "") || "/";
