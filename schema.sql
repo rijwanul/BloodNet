@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS users (
   message_prefs          TEXT DEFAULT NULL,                   -- JSON: {"sms_all_off":true,"sms":{"<type>":false}}; missing = on. OTP is never optional.
   sms_notification_count INTEGER NOT NULL DEFAULT 0,          -- SMS sent to this number so far (everything except OTP and the stop notice)
   sms_notice_last_total  INTEGER NOT NULL DEFAULT 0,          -- sms_notification_count at the time the last "stop SMS" notice went out
+  still_on_due_at TEXT DEFAULT NULL,                           -- when the next "still ON" reminder is due (stamped by the cron for ON donors, cleared whenever availability changes)
+  still_on_count INTEGER NOT NULL DEFAULT 0,                   -- "still ON" reminders sent while continuously ON
   eligibility_reminder_count INTEGER NOT NULL DEFAULT 0,      -- reminders sent in the current OFF period; reset when the donor turns ON or deliberately turns OFF
   wake_sms_pending       INTEGER NOT NULL DEFAULT 0,          -- 1 = a pause ended by itself and the "ON again" SMS is still to be sent (claimed atomically before sending)
   date_chip_dismissed_at TEXT DEFAULT NULL,                   -- when the home-page "last donation date" chip was dismissed (hidden for 30 days)
@@ -127,6 +129,7 @@ CREATE TABLE IF NOT EXISTS calls (
   created_at     TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE INDEX IF NOT EXISTS idx_users_still_on ON users(eligibility_status, still_on_due_at);
 CREATE INDEX IF NOT EXISTS idx_calls_requester ON calls(requester_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_calls_donor ON calls(donor_id, created_at DESC);
 
@@ -345,6 +348,10 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('sms_batch_per_run', '4'),
   ('sms_eligibility_unknown_date', '({siteTitle}) আপনার সর্বশেষ রক্তদানের তারিখ জানা নেই। আপডেট করে নিন, রক্তদানের জন্য প্রস্তুত থাকলে ON করুন।'),
   ('sms_enabled_eligibility_unknown_date', '0'),
+  ('sms_still_on_reminder', '({siteTitle}) আপনার ডোনেশন status এখনো ON আছে। রক্তদানের জন্য প্রস্তুত না থাকলে প্রোফাইলে গিয়ে OFF করে দিন।'),
+  ('sms_enabled_still_on_reminder', '1'),
+  ('still_on_reminder_gap_days', '30'),
+  ('still_on_reminder_max', '5'),
   ('eligibility_unknown_date_since', ''),
   ('sms_enabled_promotional', '1'),
   ('telegram_connect_enabled', '1'),

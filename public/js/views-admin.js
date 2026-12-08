@@ -1297,6 +1297,16 @@ ViewsAdmin.smsSettings = async function (view) {
   remCard.appendChild(h("div", { class: "field" }, [h("label", {}, "প্রতি ৫ মিনিটে সর্বোচ্চ কতজনকে এই ধরনের এসএমএস"), remBatch, h("div", { class: "field-hint" }, "Cloudflare ফ্রি প্ল্যানের সীমার জন্য ছোট রাখা ভালো (ডিফল্ট ৪)। বেশি জমে গেলে পরের রানগুলোতে ধীরে ধীরে চলে যাবে।")]));
   content.appendChild(remCard);
 
+  // ---- "still ON" reminders ----
+  const stillCard = h("div", { class: "card stack" });
+  stillCard.appendChild(h("h3", {}, "ON ডোনারদের \"এখনো ON আছেন\" রিমাইন্ডার"));
+  stillCard.appendChild(h("p", { class: "small muted" }, "যে ডোনার অনেকদিন ধরে একটানা ON আছেন, তাঁকে মনে করিয়ে দেওয়া হয় যে প্রস্তুত না থাকলে OFF করে দিতে পারেন। এই সুবিধা চালু করলে সবার জন্য গোনা তখন থেকেই শুরু হয়, তাই একসাথে অনেকজনকে এসএমএস যায় না।"));
+  const stillGap = h("input", { type: "number", min: "1" }); stillGap.value = s.still_on_reminder_gap_days || "30";
+  stillCard.appendChild(h("div", { class: "field" }, [h("label", {}, "কত দিন পর পর রিমাইন্ডার"), stillGap]));
+  const stillMax = h("input", { type: "number", min: "0" }); stillMax.value = s.still_on_reminder_max || "5";
+  stillCard.appendChild(h("div", { class: "field" }, [h("label", {}, "সর্বোচ্চ কতবার রিমাইন্ডার"), stillMax, h("div", { class: "field-hint" }, "একটানা ON থাকার সময়ে এতবার যাওয়ার পর আর যাবে না। ডোনার OFF করলে বা এভেইলেবিলিটি বদলালে গোনা আবার ০ থেকে শুরু হয়। ০ দিলে রিমাইন্ডার বন্ধ।")]));
+  content.appendChild(stillCard);
+
   // ---- stop-SMS notice ----
   const stopCard = h("div", { class: "card stack" });
   stopCard.appendChild(h("h3", {}, "এসএমএস বন্ধের নোটিশ"));
@@ -1317,6 +1327,7 @@ ViewsAdmin.smsSettings = async function (view) {
     ["sms_enabled_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার"],
     ["sms_enabled_eligibility_reopened", "ON করার রিমাইন্ডার (স্থগিত শেষ হয়ে ON হলে, অথবা OFF ডোনারকে)"],
     ["sms_enabled_eligibility_unknown_date", "রক্তদানের তারিখ জানা নেই এমন OFF ডোনারকে রিমাইন্ডার (ডিফল্ট বন্ধ)"],
+    ["sms_enabled_still_on_reminder", "অনেকদিন ধরে ON থাকা ডোনারকে \"এখনো ON আছেন\" রিমাইন্ডার"],
     ["sms_enabled_stop_notice", "সকল এসএমএস বন্ধ করার লিংক সহ নোটিশ (নির্দিষ্ট সংখ্যক এসএমএসের পর)"],
     ["sms_enabled_promotional", "প্রোমোশনাল এসএমএস (বাল্ক এসএমএস পাঠানো ও ইউজারের প্রেফারেন্সে দেখানো)"],
   ];
@@ -1362,6 +1373,7 @@ ViewsAdmin.smsSettings = async function (view) {
     ["sms_donation_reminder", "৪৮ ঘন্টা পর রক্তদান রিমাইন্ডার"],
     ["sms_eligibility_reopened", "ON করার রিমাইন্ডার (স্থগিত শেষ হয়ে ON হলে, এবং শেষ তারিখ জানা OFF ডোনারদের রিমাইন্ডার)"],
     ["sms_eligibility_unknown_date", "রক্তদানের তারিখ জানা নেই এমন OFF ডোনারদের রিমাইন্ডার"],
+    ["sms_still_on_reminder", "অনেকদিন ধরে ON থাকা ডোনারদের \"এখনো ON আছেন\" রিমাইন্ডার"],
     ["sms_stop_notice", "সকল এসএমএস বন্ধ করার নোটিশ (লিংক সহ)"],
     ["sms_mobile_changed", "মোবাইল নাম্বার পরিবর্তনের নোটিশ (পুরনো নাম্বারে যায়, বন্ধ করা যায় না)"],
   ];
@@ -1386,6 +1398,7 @@ ViewsAdmin.smsSettings = async function (view) {
       otp_limit_per_ip_hour: otpIpHourField.value, otp_limit_global_day: otpGlobalDayField.value,
       eligibility_reopen_delay_days: remDelay.value, eligibility_reopen_repeat_days: remRepeat.value,
       eligibility_reminder_max: remMax.value, sms_batch_per_run: remBatch.value,
+      still_on_reminder_gap_days: stillGap.value, still_on_reminder_max: stillMax.value,
       sms_stop_notice_threshold: stopThreshold.value,
     };
     Object.entries(fields).forEach(([k, f]) => (payload[k] = f.value));

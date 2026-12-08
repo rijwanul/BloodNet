@@ -34,7 +34,7 @@ export async function applyEligibility(env, user, { action, snoozeType, snoozeDa
   const where = via ? ` (${via})` : "";
   if (action === "on") {
     await env.DB
-      .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, pending_donation_prompt = 0, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
+      .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, pending_donation_prompt = 0, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
       .bind(nowIso(), user.id)
       .run();
     await logActivity(env.DB, { actorUser: user, category: "settings", actionText: `নিজের এলিজিবিলিটি চালু করেছেন${where}` });
@@ -67,7 +67,7 @@ export async function applyEligibility(env, user, { action, snoozeType, snoozeDa
     // stamps this deliberate choice; the reopen reminders are measured from it.
     label = "যতদিন না নিজে চালু করেন";
     await env.DB
-      .prepare("UPDATE users SET eligibility_status = 'off', eligibility_snooze_until = NULL, eligibility_snooze_reason = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
+      .prepare("UPDATE users SET eligibility_status = 'off', eligibility_snooze_until = NULL, eligibility_snooze_reason = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
       .bind(label, nowIso(), nowIso(), user.id)
       .run();
   }
@@ -95,7 +95,7 @@ export async function recordDonation(env, user, { date, hospitalName }, via = ""
     onNow = true;
     await env.DB
       .prepare(
-        "UPDATE users SET last_donation_date = ?, eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
+        "UPDATE users SET last_donation_date = ?, eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 0, pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
       )
       .bind(date, nowIso(), user.id)
       .run();
@@ -103,7 +103,7 @@ export async function recordDonation(env, user, { date, hospitalName }, via = ""
     onNow = false;
     await env.DB
       .prepare(
-        "UPDATE users SET last_donation_date = ?, eligibility_status = 'snoozed', eligibility_snooze_until = ?, eligibility_snooze_reason = 'সাম্প্রতিক রক্তদান', eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
+        "UPDATE users SET last_donation_date = ?, eligibility_status = 'snoozed', eligibility_snooze_until = ?, eligibility_snooze_reason = 'সাম্প্রতিক রক্তদান', eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, pending_donation_prompt = 0, donation_reminder_sent = 0, updated_at = ? WHERE id = ?"
       )
       .bind(date, utcString(until), nowIso(), user.id)
       .run();

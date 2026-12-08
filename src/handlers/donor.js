@@ -78,7 +78,7 @@ export async function handleDonorDismissDonationPrompt(request, env) {
   if (!requireDonor(user)) return err("লগইন অথবা ডোনার একাউন্ট প্রয়োজন", 401);
   await env.DB
     .prepare(
-      "UPDATE users SET pending_donation_prompt = 0, donation_reminder_sent = 0, eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?"
+      "UPDATE users SET pending_donation_prompt = 0, donation_reminder_sent = 0, eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?"
     )
     .bind(nowIso(), user.id)
     .run();

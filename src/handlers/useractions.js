@@ -39,14 +39,14 @@ export async function handleUserAvailability(request, env, idStr) {
   let notice;
   if (body.action === "on") {
     await env.DB
-      .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, pending_donation_prompt = 0, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
+      .prepare("UPDATE users SET eligibility_status = 'on', eligibility_snooze_until = NULL, eligibility_snooze_reason = NULL, pending_donation_prompt = 0, eligibility_off_since = NULL, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
       .bind(now, target.id)
       .run();
     summary = "চালু";
     notice = "এডমিন আপনার এভেইলেবিলিটি চালু করেছেন।";
   } else if (body.action === "off") {
     await env.DB
-      .prepare("UPDATE users SET eligibility_status = 'off', eligibility_snooze_until = NULL, eligibility_snooze_reason = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
+      .prepare("UPDATE users SET eligibility_status = 'off', eligibility_snooze_until = NULL, eligibility_snooze_reason = ?, eligibility_off_since = ?, eligibility_reopen_note_sent_at = NULL, eligibility_reminder_count = 0, still_on_due_at = NULL, still_on_count = 0, wake_sms_pending = 0, updated_at = ? WHERE id = ?")
       .bind("এডমিন কর্তৃক বন্ধ", now, now, target.id)
       .run();
     summary = "বন্ধ (যতদিন না চালু করা হয়)";
