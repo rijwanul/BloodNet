@@ -21,7 +21,7 @@ import * as useractions from "./handlers/useractions.js";
 import { handleApiV1 } from "./handlers/apiv1.js";
 import { getBrandForHostname } from "./handlers/admin.js";
 import { getSettings } from "./lib/settings.js";
-import { runActivityLogAutoPurge, runSmsDailyReset, runEligibilitySweeps } from "./lib/scheduled.js";
+import { runActivityLogAutoPurge, runEligibilitySweeps } from "./lib/scheduled.js";
 import { purgeExpiredLimits } from "./lib/limits.js";
 import { withSecurityHeaders } from "./lib/security-headers.js";
 
@@ -77,7 +77,6 @@ async function handleFetch(request, env, ctx) {
   // configurable reminder SMS (see lib/scheduled.js).
 async function runScheduled(controller, env, ctx) {
     ctx.waitUntil(runActivityLogAutoPurge(env));
-    ctx.waitUntil(runSmsDailyReset(env));
     ctx.waitUntil(runEligibilitySweeps(env));
     ctx.waitUntil(purgeExpiredLimits(env));
 }
@@ -454,7 +453,6 @@ async function routeApi(request, env, path, ctx) {
   if (path === "/api/admin/bulk-sms/ids" && method === "POST") return bulksms.handleBulkIds(request, env);
   if (path === "/api/admin/bulk-sms/send" && method === "POST") return bulksms.handleBulkSend(request, env);
   if (path === "/api/admin/sms-analytics" && method === "GET") return admin.handleSmsAnalyticsGet(request, env);
-  if (path === "/api/admin/sms-analytics/reset" && method === "POST") return admin.handleSmsAnalyticsReset(request, env);
   if (path === "/api/admin/sms-limit-override" && method === "POST") return admin.handleSmsLimitOverride(request, env);
   if (path === "/api/admin/claim-unregistered-donorbd-slugs" && method === "POST") return admin.handleClaimUnregisteredDonorbdSlugs(request, env);
 

@@ -63,37 +63,6 @@ export async function runActivityLogAutoPurge(env) {
   }
 }
 
-// Daily reset of the two SMS counters - the primary mechanism (the lazy
-// per-request check in sms.js's checkAndBumpSmsLimit is a safety net for
-// gaps between scheduled runs, not a substitute for this). Also handles
-// the monthly automatic reset of the highest-daily-SMS record: if the
-// calendar month has changed since sms_highest_daily_reset_month, every
-// user's current record is archived into sms_daily_record_history and
-// their live record cleared, exactly like a manual admin reset would do.
-export async function runSmsDailyReset(env) {
-  const settings = await getSettings(env.DB);
-  const currentMonth = new Date().toISOString().slice(0, 7); // "YYYY-MM"
-  if ((settings.sms_highest_daily_reset_month || "") !== currentMonth) {
-    await archiveAndClearSmsRecords(env.DB);
-    await setSettings(env.DB, { sms_highest_daily_reset_month: currentMonth });
-  }
-  // Counters themselves are reset lazily per-user on their next SMS (see
-  // checkAndBumpSmsLimit's sms_count_date check) rather than a bulk UPDATE
-  // here - a bulk UPDATE across every user row daily is unnecessary write
-  // volume when the lazy check already guarantees correctness.
-}
-
-async function archiveAndClearSmsRecords(db) {
-  const { results } = await db.prepare("SELECT id, mobile, sms_highest_daily_count, sms_highest_daily_date FROM users WHERE sms_highest_daily_count > 0").all();
-  for (const u of results) {
-    await db
-      .prepare("INSERT INTO sms_daily_record_history (mobile, count, record_date) VALUES (?, ?, ?)")
-      .bind(u.mobile, u.sms_highest_daily_count, u.sms_highest_daily_date)
-      .run();
-  }
-  await db.prepare("UPDATE users SET sms_highest_daily_count = 0, sms_highest_daily_date = NULL").run();
-}
-
 // ---------------------------------------------------------------------
 // Eligibility reminders and "pause ended" SMS
 //

@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS users (
   telegram_bot_id        INTEGER DEFAULT NULL,                -- which bot they connected through (it sends their messages)
   telegram_connected_at  TEXT DEFAULT NULL,
   message_prefs          TEXT DEFAULT NULL,                   -- JSON: {"sms_all_off":true,"sms":{"<type>":false}}; missing = on. OTP is never optional.
+  sms_total_sent INTEGER NOT NULL DEFAULT 0,                  -- every SMS that really went out to this number (all types, OTP included)
   sms_notification_count INTEGER NOT NULL DEFAULT 0,          -- SMS sent to this number so far (everything except OTP and the stop notice)
   sms_notice_last_total  INTEGER NOT NULL DEFAULT 0,          -- sms_notification_count at the time the last "stop SMS" notice went out
   still_on_due_at TEXT DEFAULT NULL,                           -- when the next "still ON" reminder is due (stamped by the cron for ON donors, cleared whenever availability changes)

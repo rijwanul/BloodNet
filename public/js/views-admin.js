@@ -300,14 +300,15 @@ ViewsAdmin.users = async function (view) {
     };
 
     const table = h("table", { class: "user-table-el" });
-    table.appendChild(h("tr", {}, ["", "মোবাইল", "নাম", "রোল", "ডোনার", "স্ট্যাটাস", ""].map((t) => h("th", {}, t))));
+    table.appendChild(h("tr", {}, ["", "মোবাইল", "নাম", "রোল", "ডোনার", "একাউন্ট ষ্ট্যাটাস", ""].map((t) => h("th", {}, t))));
     const cards = h("div", { class: "user-cards" });
     users.forEach((u) => {
       const tableCb = makeBox(u.id);
       const cardCb = makeBox(u.id);
       boxes.set(u.id, [tableCb, cardCb]);
       const roleLabel = u.is_root_admin ? "রুট এডমিন" : u.is_admin ? "এডমিন" : "সাধারণ";
-      const statusLabel = u.disabled ? "নিষ্ক্রিয়" : "সক্রিয়";
+      // Active accounts show nothing; only a blocked one is marked.
+      const statusLabel = u.disabled ? "নিষ্ক্রিয় (Blocked)" : "";
       const donorLabel = u.is_donor ? "হ্যাঁ" : "না";
       // A fresh element each time: the same node cannot sit in the table and the card.
       const editBtn = () => h("button", { class: "btn btn-sm btn-outline", onclick: () => renderUserEditForm(formArea, u, loadUsers) }, [icon("pencil", "small"), " এডিট"]);
@@ -315,7 +316,7 @@ ViewsAdmin.users = async function (view) {
       const mobileCell = () => (u.username_display ? h("a", { href: "/" + u.username_display, "data-link": "" }, u.mobile) : h("span", {}, u.mobile));
       table.appendChild(h("tr", {}, [
         h("td", {}, tableCb), h("td", {}, mobileCell()), h("td", {}, u.name || "-"), h("td", {}, roleLabel),
-        h("td", {}, donorLabel), h("td", {}, statusLabel), h("td", { class: "user-actions" }, [detailsBtn(), editBtn()]),
+        h("td", {}, donorLabel), h("td", { class: u.disabled ? "user-card__off" : "" }, statusLabel), h("td", { class: "user-actions" }, [detailsBtn(), editBtn()]),
       ]));
       cards.appendChild(h("div", { class: "user-card" }, [
         h("div", { class: "user-card__top" }, [
@@ -326,7 +327,7 @@ ViewsAdmin.users = async function (view) {
           mobileCell(),
           h("span", { class: "badge badge-bg" }, roleLabel),
           h("span", {}, "ডোনার: " + donorLabel),
-          h("span", { class: u.disabled ? "user-card__off" : "" }, statusLabel),
+          u.disabled ? h("span", { class: "user-card__off" }, "একাউন্ট ষ্ট্যাটাস: " + statusLabel) : null,
         ]),
         h("div", { class: "user-actions" }, [detailsBtn(), editBtn()]),
       ]));
@@ -408,7 +409,7 @@ async function openUserDetails(id, opts = {}) {
           ...(hist.length ? hist.map((m, i) => kv(i === 0 ? "আগের নাম্বার" : "তার আগের নাম্বার", `${m.mobile} - ${bnDateTime(m.changedAt)} (${m.by === "admin" ? "এডমিন" + (m.byName ? ": " + m.byName : "") : "নিজে"})`)) : [kv("আগের নাম্বার", "নেই")]),
           kv("রোল", u.isRootAdmin ? "রুট এডমিন" : u.isAdmin ? "এডমিন" : "সাধারণ"),
           ...(u.isAdmin && !u.isRootAdmin ? [kv("অনুমতি", u.permissions.length ? u.permissions.map((p) => p.label).join("; ") : "নেই")] : []),
-          kv("স্ট্যাটাস", u.disabled ? "নিষ্ক্রিয়" : "সক্রিয়"), kv("নতুন পাসওয়ার্ড বাধ্যতামূলক", yn(u.mustChangePassword)),
+          ...(u.disabled ? [kv("একাউন্ট ষ্ট্যাটাস", "নিষ্ক্রিয় (Blocked)")] : []), kv("নতুন পাসওয়ার্ড বাধ্যতামূলক", yn(u.mustChangePassword)),
           kv("যোগ দিয়েছেন", bnDateTime(u.createdAt)), kv("শেষ আপডেট", bnDateTime(u.updatedAt)),
         ]),
         block("পরিসংখ্যান", [
@@ -434,7 +435,7 @@ async function openUserDetails(id, opts = {}) {
           kv("সব এসএমএস বন্ধ রেখেছেন", yn(sm.allOff)), kv("বন্ধ রাখা ধরন", sm.off.length ? sm.off.join(", ") : "নেই"),
           kv("আজকের ইউজার-উদ্যোগী SMS", `${sm.userInitiatedToday} / ${sm.userLimitOverride ?? sm.defaultUserLimit}${sm.userLimitOverride !== null && sm.userLimitOverride !== undefined ? " (বিশেষ লিমিট)" : ""}`),
           kv("আজকের সিস্টেম SMS", `${sm.systemToday} / ${sm.systemLimitOverride ?? sm.defaultSystemLimit}${sm.systemLimitOverride !== null && sm.systemLimitOverride !== undefined ? " (বিশেষ লিমিট)" : ""}`),
-          kv("মোট নোটিফিকেশন SMS", sm.total), kv("এক দিনে সর্বোচ্চ SMS", sm.highestDay ? `${sm.highestDay} (${sm.highestDayDate || "-"})` : "-"),
+          kv("মোট এসএমএস পেয়েছেন", sm.totalSent), kv("নোটিফিকেশন SMS (স্টপ নোটিশের হিসাব)", sm.total),
         ]),
         block("টেলিগ্রাম", tg.connected ? [
           kv("কানেক্টেড", "হ্যাঁ"), kv("টেলিগ্রাম আইডি", tg.telegramId), kv("ইউজারনেইম", tg.username ? "@" + tg.username : ""),
@@ -1442,43 +1443,83 @@ ViewsAdmin.smsSettings = async function (view) {
 // (call limits, lock time, OTP-for-number-change) moved to Site Settings.
 ViewsAdmin.smsAnalytics = async function (view) {
   const content = adminPage(view, "এসএমএস এনালিটিক্স", "/admin/sms-analytics");
-  const resetBtn = h("button", { class: "btn btn-outline btn-sm", style: "color:var(--primary);margin-bottom:12px" }, [icon("rotate-ccw", "small"), "রেকর্ড রিসেট করুন"]);
-  content.appendChild(resetBtn);
+  const d = await API.get("/api/admin/sms-analytics");
 
-  const { current, history } = await API.get("/api/admin/sms-analytics");
-
-  const currentCard = h("div", { class: "card stack" });
-  currentCard.appendChild(h("h3", {}, "বর্তমান সর্বোচ্চ দৈনিক SMS (এই মাসে)"));
-  if (!current.length) {
-    currentCard.appendChild(h("p", { class: "muted" }, "এখনো কোনো রেকর্ড নেই"));
-  } else {
-    current.forEach((u) => currentCard.appendChild(h("div", { class: "list-item" }, [
-      h("span", {}, `${u.name || u.mobile} (${u.mobile})`),
-      h("span", { class: "muted" }, `${toBnDigits(u.sms_highest_daily_count)} টি এসএমএস — ${bnDate(u.sms_highest_daily_date)}`),
-    ])));
-  }
-  content.appendChild(currentCard);
-
-  const historyCard = h("div", { class: "card stack" });
-  historyCard.appendChild(h("h3", {}, "পূর্ববর্তী সর্বোচ্চ দৈনিক SMS রিসিভারস"));
-  if (!history.length) {
-    historyCard.appendChild(h("p", { class: "muted" }, "কোনো পূর্ববর্তী রেকর্ড নেই"));
-  } else {
-    history.forEach((h_) => historyCard.appendChild(h("div", { class: "list-item" }, [
-      h("span", {}, h_.mobile),
-      h("span", { class: "muted" }, `${toBnDigits(h_.count)} টি — ${bnDate(h_.record_date)} (রিসেট: ${bnDate(h_.reset_at)})`),
-    ])));
-  }
-  content.appendChild(historyCard);
-
-  resetBtn.onclick = async () => {
-    if (!confirm("সর্বোচ্চ দৈনিক SMS রেকর্ড রিসেট করতে চান? বর্তমান রেকর্ডগুলো পূর্ববর্তী তালিকায় সংরক্ষিত হবে।")) return;
-    try {
-      await API.post("/api/admin/sms-analytics/reset", {});
-      toast("রিসেট করা হয়েছে");
-      ViewsAdmin.smsAnalytics(view);
-    } catch (e) { toast(e.message); }
+  const TYPE_LABELS = {
+    otp: "OTP", account_created_self: "একাউন্ট তৈরি (নিজে)", account_created_import: "একাউন্ট তৈরি (ইম্পোর্ট)", password_reset: "পাসওয়ার্ড রিসেট",
+    eligibility_change_by_call: "কলের কারণে এলিজিবিলিটি পরিবর্তন", donation_reminder: "রক্তদান রিমাইন্ডার", eligibility_reopened: "ON করার রিমাইন্ডার",
+    eligibility_unknown_date: "তারিখ আপডেট রিমাইন্ডার", still_on_reminder: "এখনো ON আছেন রিমাইন্ডার", stop_notice: "এসএমএস বন্ধের নোটিশ",
+    promotional: "প্রোমোশনাল (বাল্ক)", mobile_changed: "মোবাইল পরিবর্তনের নোটিশ", other: "অন্যান্য",
   };
+  // day -> { sent, failed, types: { type: sent } } from the daily counters
+  const days = {};
+  const typeTotals = {};
+  d.counters.forEach((r) => {
+    const day = (days[r.day] = days[r.day] || { sent: 0, failed: 0 });
+    if (r.key === "sms_sent") day.sent += r.count;
+    else if (r.key === "sms_failed") day.failed += r.count;
+    else if (r.key.startsWith("sms_sent:")) {
+      const t = r.key.slice(9);
+      const tt = (typeTotals[t] = typeTotals[t] || { d1: 0, d7: 0, d30: 0 });
+      const age = Math.floor((Date.now() - new Date(r.day + "T00:00:00Z").getTime()) / 86400000);
+      tt.d30 += r.count; if (age < 7) tt.d7 += r.count; if (age < 1) tt.d1 += r.count;
+    }
+  });
+  const dayKey = (offset) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+  const sumDays = (n, f) => { let t = 0; for (let i = 0; i < n; i++) t += (days[dayKey(i)] || { sent: 0, failed: 0 })[f]; return t; };
+
+  // ---- summary
+  const sumCard = h("div", { class: "card stack" });
+  sumCard.appendChild(h("h3", {}, "মোট এসএমএস"));
+  const grid = h("div", { class: "stat-grid" });
+  [["আজ", 1], ["গত ৭ দিন", 7], ["গত ৩০ দিন", 30]].forEach(([label, n]) => {
+    const failed = sumDays(n, "failed");
+    grid.appendChild(h("div", { class: "stat-card" }, [h("div", { class: "num" }, toBnDigits(sumDays(n, "sent"))), h("div", { class: "label" }, label + (failed ? ` (ব্যর্থ ${toBnDigits(failed)})` : ""))]));
+  });
+  grid.appendChild(h("div", { class: "stat-card" }, [h("div", { class: "num" }, toBnDigits(d.total)), h("div", { class: "label" }, "সর্বকালের মোট")]));
+  sumCard.appendChild(grid);
+  sumCard.appendChild(h("p", { class: "small muted", style: "margin:0" }, "আজ, ৭ ও ৩০ দিনের হিসাব শুরু হয়েছে এই সুবিধা চালুর দিন থেকে। সর্বকালের মোটে আগের এসএমএসের আনুমানিক হিসাবও ধরা আছে।"));
+  content.appendChild(sumCard);
+
+  // ---- last 30 days bars
+  const trendCard = h("div", { class: "card stack" });
+  trendCard.appendChild(h("h3", {}, "গত ৩০ দিনের এসএমএস"));
+  const list = [];
+  for (let i = 29; i >= 0; i--) list.push([dayKey(i), (days[dayKey(i)] || { sent: 0 }).sent]);
+  const max = Math.max(1, ...list.map((x) => x[1]));
+  const bars = h("div", { style: "display:flex;align-items:flex-end;gap:2px;height:90px" });
+  list.forEach(([day, n]) => bars.appendChild(h("div", { title: `${bnDate(day)}: ${toBnDigits(n)} টি`, style: `flex:1;background:var(--primary);border-radius:2px 2px 0 0;opacity:${n ? 1 : 0.15};height:${Math.max(3, Math.round((n / max) * 90))}px` })));
+  trendCard.appendChild(bars);
+  trendCard.appendChild(h("div", { class: "small muted" }, `সর্বোচ্চ এক দিনে: ${toBnDigits(max === 1 && !list.some((x) => x[1]) ? 0 : max)} টি`));
+  content.appendChild(trendCard);
+
+  // ---- by type
+  const typeCard = h("div", { class: "card stack" });
+  typeCard.appendChild(h("h3", {}, "ধরন অনুযায়ী"));
+  const types = Object.entries(typeTotals).sort((a, b) => b[1].d30 - a[1].d30);
+  if (!types.length) typeCard.appendChild(h("p", { class: "muted" }, "এখনো কোনো রেকর্ড নেই"));
+  else {
+    typeCard.appendChild(h("div", { class: "list-item" }, [h("b", {}, "ধরন"), h("span", { class: "muted" }, "আজ / ৭ দিন / ৩০ দিন")]));
+    types.forEach(([t, v]) => typeCard.appendChild(h("div", { class: "list-item" }, [h("span", {}, TYPE_LABELS[t] || t), h("span", { class: "muted" }, `${toBnDigits(v.d1)} / ${toBnDigits(v.d7)} / ${toBnDigits(v.d30)}`)])));
+  }
+  content.appendChild(typeCard);
+
+  // ---- top receivers
+  const topCard = h("div", { class: "card stack" });
+  topCard.appendChild(h("h3", {}, "সবচেয়ে বেশি এসএমএস পেয়েছেন (সর্বকালে)"));
+  if (!d.top.length) topCard.appendChild(h("p", { class: "muted" }, "এখনো কোনো রেকর্ড নেই"));
+  d.top.forEach((u, i) => {
+    const link = h("a", { href: "#", onclick: (e) => { e.preventDefault(); openUserDetails(u.id); } }, u.name || u.mobile);
+    topCard.appendChild(h("div", { class: "list-item" }, [h("span", {}, [`${toBnDigits(i + 1)}. `, link, ` (${u.mobile})`]), h("span", { class: "muted" }, `${toBnDigits(u.sms_total_sent)} টি`)]));
+  });
+  content.appendChild(topCard);
+
+  // ---- opt-outs
+  const optCard = h("div", { class: "card stack" });
+  optCard.appendChild(h("h3", {}, "এসএমএস বন্ধ রেখেছেন"));
+  optCard.appendChild(h("div", { class: "list-item" }, [h("span", {}, "সকল এসএমএস বন্ধ"), h("span", { class: "muted" }, `${toBnDigits(d.optedOutAll)} জন`)]));
+  optCard.appendChild(h("div", { class: "list-item" }, [h("span", {}, "শুধু প্রোমোশনাল বন্ধ"), h("span", { class: "muted" }, `${toBnDigits(d.promoOff)} জন`)]));
+  content.appendChild(optCard);
 };
 
 // ------------------------------------------------------------- BULK SMS

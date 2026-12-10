@@ -1053,31 +1053,23 @@ export async function handleActivityLogPurgeScheduleUpdate(request, env) {
 export async function handleSmsAnalyticsGet(request, env) {
   const { resp } = await requirePerm(request, env, "view_activity_log");
   if (resp) return resp;
-  const { results: current } = await env.DB
-    .prepare("SELECT mobile, name, sms_highest_daily_count, sms_highest_daily_date FROM users WHERE deleted = 0 AND sms_highest_daily_count > 0 ORDER BY sms_highest_daily_count DESC LIMIT 20")
+  // Daily counters of the last 30 days (written by lib/sms.js recordSmsOutcome).
+  const { results: counters } = await env.DB
+    .prepare("SELECT day, key, count FROM stat_counters WHERE (key LIKE 'sms_sent%' OR key LIKE 'sms_failed%') AND day >= date('now', '-29 days')")
     .all();
-  const { results: history } = await env.DB
-    .prepare("SELECT mobile, count, record_date, reset_at FROM sms_daily_record_history ORDER BY reset_at DESC LIMIT 50")
-    .all();
-  return ok({ current, history });
-}
-
-// Manual reset - same archive-then-clear behaviour as the automatic
-// monthly sweep (runSmsDailyReset in scheduled.js), triggerable on demand.
-export async function handleSmsAnalyticsReset(request, env) {
-  const { user: admin, resp } = await requirePerm(request, env, "view_activity_log");
-  if (resp) return resp;
-  const { results } = await env.DB.prepare("SELECT id, mobile, sms_highest_daily_count, sms_highest_daily_date FROM users WHERE sms_highest_daily_count > 0").all();
-  for (const u of results) {
-    await env.DB
-      .prepare("INSERT INTO sms_daily_record_history (mobile, count, record_date) VALUES (?, ?, ?)")
-      .bind(u.mobile, u.sms_highest_daily_count, u.sms_highest_daily_date)
-      .run();
-  }
-  await env.DB.prepare("UPDATE users SET sms_highest_daily_count = 0, sms_highest_daily_date = NULL").run();
-  await setSettings(env.DB, { sms_highest_daily_reset_month: new Date().toISOString().slice(0, 7) });
-  await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: "সর্বোচ্চ দৈনিক SMS রেকর্ড ম্যানুয়ালি রিসেট করেছেন" });
-  return ok({ reset: true });
+  const [total, optedOut, promoOff, top] = await Promise.all([
+    env.DB.prepare("SELECT COALESCE(SUM(sms_total_sent), 0) AS n FROM users").first(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE deleted = 0 AND COALESCE(json_extract(message_prefs, '$.sms_all_off'), 0) = 1").first(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE deleted = 0 AND COALESCE(json_extract(message_prefs, '$.sms_all_off'), 0) = 0 AND COALESCE(json_extract(message_prefs, '$.sms.promotional'), 1) = 0").first(),
+    env.DB.prepare("SELECT id, name, mobile, sms_total_sent FROM users WHERE deleted = 0 AND sms_total_sent > 0 ORDER BY sms_total_sent DESC LIMIT 10").all(),
+  ]);
+  return ok({
+    total: total.n,
+    optedOutAll: optedOut.n,
+    promoOff: promoOff.n,
+    counters,
+    top: top.results,
+  });
 }
 
 // Manually bump either daily SMS limit for one or more selected users,

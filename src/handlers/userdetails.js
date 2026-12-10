@@ -39,7 +39,10 @@ export async function handleUserDetails(request, env, idStr) {
   if (!u) return err("ইউজার পাওয়া যায়নি", 404);
   const settings = await getSettings(env.DB);
   const label = maskedPersonLabel(u.name, u.username_display, u.mobile, settings);
-  await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `ইউজারের বিস্তারিত তথ্য দেখেছেন: ${label}` });
+  // The same admin opening the same profile again within 30 minutes of the
+  // last logged view is not logged again (fixed window from the logged view).
+  const firstView = await bumpWindowCounter(env, `udview:${admin.id}:${id}`, 1, 30);
+  if (firstView.allowed) await logActivity(env.DB, { actorUser: admin, category: "admin", actionText: `ইউজারের বিস্তারিত তথ্য দেখেছেন: ${label}` });
 
   const basic = {
     id: u.id, name: u.name || null, username: u.username_display || null, isAdmin: !!u.is_admin, isRootAdmin: !!u.is_root_admin,
@@ -113,7 +116,7 @@ export async function handleUserDetails(request, env, idStr) {
         off: Object.entries(prefs.sms).filter(([, v]) => v === false).map(([k]) => smsLabel[k] || k),
         userInitiatedToday: u.sms_count_date ? u.sms_user_initiated_count : 0, systemToday: u.sms_count_date ? u.sms_system_count : 0, countDate: u.sms_count_date,
         userLimitOverride: u.sms_user_initiated_limit_override, systemLimitOverride: u.sms_system_limit_override,
-        total: u.sms_notification_count, highestDay: u.sms_highest_daily_count, highestDayDate: u.sms_highest_daily_date,
+        total: u.sms_notification_count, totalSent: u.sms_total_sent,
         defaultUserLimit: settingInt(settings, "sms_daily_limit_user_initiated", 3), defaultSystemLimit: settingInt(settings, "sms_daily_limit_system", 3),
       },
       telegram: {
