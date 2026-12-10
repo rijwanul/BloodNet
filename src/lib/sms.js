@@ -155,13 +155,6 @@ async function checkAndBumpSmsLimit(db, settings, mobile, typeKey) {
       .first();
   }
 
-  // Highest-daily-count tracking: today's combined (user-initiated +
-  // system) total, compared against this number's all-time record.
-  const total = fresh.sms_user_initiated_count + fresh.sms_system_count;
-  if (total > fresh.sms_highest_daily_count) {
-    await db.prepare("UPDATE users SET sms_highest_daily_count = ?, sms_highest_daily_date = ? WHERE id = ?").bind(total, today, user.id).run();
-  }
-
   return { allowed: true, isUserInitiated };
 }
 
@@ -205,6 +198,35 @@ export async function sendBulkViaGreenSms(apiKey, entries) {
     if (!r) return { mobile: e.mobile, sent: false, statusmsg: "গেটওয়ের রেসপন্সে এই নাম্বার নেই" };
     return { mobile: e.mobile, sent: String(r.status || "").toUpperCase() === "SENT", statusmsg: r.statusmsg || r.status || "" };
   });
+}
+
+// Records the outcome of real gateway sends: +1 on users.sms_total_sent for
+// each number that got an SMS (all types, OTP and the stop notice included)
+// and the daily site counters shown on the SMS analytics page. One D1 batch =
+// one subrequest, and any failure here is swallowed: statistics must never
+// break a send.
+async function recordSmsOutcome(db, typeKey, sentMobiles, failedCount) {
+  try {
+    const type = typeKey || "other";
+    const stmts = [];
+    for (let i = 0; i < sentMobiles.length; i += 90) {
+      const chunk = sentMobiles.slice(i, i + 90);
+      stmts.push(db.prepare(`UPDATE users SET sms_total_sent = sms_total_sent + 1 WHERE mobile IN (${chunk.map(() => "?").join(",")})`).bind(...chunk));
+    }
+    const rows = [];
+    if (sentMobiles.length) rows.push(["sms_sent", sentMobiles.length], [`sms_sent:${type}`, sentMobiles.length]);
+    if (failedCount) rows.push(["sms_failed", failedCount], [`sms_failed:${type}`, failedCount]);
+    if (rows.length) {
+      stmts.push(
+        db
+          .prepare(`INSERT INTO stat_counters (day, key, count) VALUES ${rows.map(() => "(date('now'), ?, ?)").join(",")} ON CONFLICT(day, key) DO UPDATE SET count = count + excluded.count`)
+          .bind(...rows.flat())
+      );
+    }
+    if (stmts.length) await db.batch(stmts);
+  } catch {
+    /* statistics only */
+  }
 }
 
 // Adds 1 to sms_notification_count for these numbers (the "stop SMS notice"
@@ -277,6 +299,7 @@ export async function sendNotificationSmsBatch(db, settings, entries, typeKey = 
 
   const list = entries.map((e) => results.get(e.mobile));
   const sentMobiles = list.filter((r) => r.sent).map((r) => r.mobile);
+  await recordSmsOutcome(db, typeKey, sentMobiles, list.filter((r) => !r.sent && r.reason !== "user_opted_out" && r.reason !== "type_disabled" && r.reason !== "over_limit" && r.reason !== "no_api_key").length);
   if (sentMobiles.length && typeKey && typeKey !== "otp" && typeKey !== "stop_notice") await bumpNotificationCounts(db, sentMobiles);
   const failed = list.filter((r) => !r.sent && r.reason !== "user_opted_out");
   await logActivity(db, {
@@ -341,10 +364,12 @@ export async function sendNotificationSms(db, settings, mobile, message, typeKey
       category: "system",
       actionText: `SMS পাঠানো হয়েছে${typeKey ? ` (${typeKey})` : ""}: ${mobile}`,
     });
+    await recordSmsOutcome(db, typeKey, [mobile], 0);
     if (recipient && typeKey !== "stop_notice") await countSmsAndMaybeSendStopNotice(db, settings, mobile, recipient.id);
     return { sent: true, raw: result.raw };
   } catch (e) {
     const detail = String(e.message || e);
+    await recordSmsOutcome(db, typeKey, [], 1);
     await logActivity(db, {
       category: "system",
       actionText: `SMS পাঠাতে ব্যর্থ: ${mobile} - ${detail}`,
