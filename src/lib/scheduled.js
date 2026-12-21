@@ -56,10 +56,22 @@ export async function runActivityLogAutoPurge(env) {
   const days = parseInt(settings.activity_log_auto_purge_days, 10) || 30;
   const result = await env.DB.prepare("DELETE FROM activity_log WHERE created_at < datetime('now', ?)").bind(`-${days} days`).run();
   if (result.meta.changes > 0) {
-    await logActivity(env.DB, {
-      category: "system",
-      actionText: `স্বয়ংক্রিয় এক্টিভিটি লগ পার্জ সম্পন্ন হয়েছে (${days} দিনের পুরনো, ${result.meta.changes}টি এন্ট্রি মুছে ফেলা হয়েছে)`,
-    });
+    // One entry per day: the cron runs every few minutes, so later purges of
+    // the same day add to today's entry (and move its time) instead of
+    // writing a new row each time.
+    const PREFIX = "স্বয়ংক্রিয় এক্টিভিটি লগ পার্জ সম্পন্ন হয়েছে";
+    const today = await env.DB
+      .prepare("SELECT id, action_text FROM activity_log WHERE category = 'system' AND instr(action_text, ?) = 1 AND date(created_at) = date('now') ORDER BY id DESC LIMIT 1")
+      .bind(PREFIX)
+      .first();
+    const earlier = today ? parseInt((today.action_text.match(/(\d+)টি এন্ট্রি/) || [])[1], 10) || 0 : 0;
+    const total = earlier + result.meta.changes;
+    const text = `${PREFIX} (${days} দিনের পুরনো, ${total}টি এন্ট্রি মুছে ফেলা হয়েছে)`;
+    if (today) {
+      await env.DB.prepare("UPDATE activity_log SET action_text = ?, created_at = ? WHERE id = ?").bind(text, nowIso(), today.id).run();
+    } else {
+      await logActivity(env.DB, { category: "system", actionText: text });
+    }
   }
 }
 
